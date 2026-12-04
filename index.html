@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261204-000001">
+<meta name="app-build" content="20261204-000002">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -6701,7 +6701,9 @@ function photoKeysSync(){ if(BOT||!syncBase()||!VD||!VD.summary) return;
    left, from now. Not started = from its time (pumps: when the concrete starts) — a time that passed moves to now;
    no time = now. On top: Total m³ per hour and the trucks needed = ROUNDUP(total ÷ 10 × 2), the sheet's formula. */
 function hourlyRows(now){
-  now=now||Date.now(); const H0=new Date(now); H0.setMinutes(0,0,0); const h0=H0.getTime(), HR=3600000, N=24;
+  // N: up to 7 days of hours — the picture runs to the LAST hour of the last request, never cut at 24 h (user 2026-12-04:
+  // 81UKT 5,670 m³ at 120 m³/h did not show its end); drawHourly trims it to the last hour that has concrete
+  now=now||Date.now(); const H0=new Date(now); H0.setMinutes(0,0,0); const h0=H0.getTime(), HR=3600000, N=24*7;
   const RT=requestTimes(), rows=[];
   const rateOf=g=>g.rateManual!=null?g.rateManual:g.planRate;
   // from: the first hour column it may use (a request queued behind another one starts the hour AFTER that one's last hour)
