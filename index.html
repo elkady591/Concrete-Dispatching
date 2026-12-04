@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261204-000002">
+<meta name="app-build" content="20261204-000003">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -3637,6 +3637,7 @@ const LATE_TOL=1.75;    // with a target rate: late = more than 1.75 × the expe
 const LATE_MIN=10*60000;// …and at least 10 min past it (so a 6-min interval isn't flagged at 9 min)
 const KEY_SKIP='cmpour:chkskip';
 let SKIP={};            // checks the user marked as reviewed: {id: when}
+let CHK_LIVE=null;      // the ids of the checks listed now (null = not listed yet on this device)
 // A Skip belongs to the PERSON, not the device (user's rule): kept in the shared state under the name typed at the
 // start — PUMPNOTE['K|<name>|<check id>'] = when — so a Skip on one of your devices goes on all of them, and someone
 // else's Skip never touches yours. Each device's SKIP = the shared ones of its name (+ what it skipped before this, sent
@@ -3656,7 +3657,9 @@ function skipsFromShared(){ const nm=skName(); if(!nm||!syncBase()) return;
   let first=false; try{ first=localStorage.getItem(KEY_SKSYNC)!==nm; }catch(e){}
   const pre='K|'+nm+'|', shared={}, now=Date.now(), old=[];
   for(const k in PUMPNOTE){ if(k.indexOf(pre)!==0) continue; const id=skNorm(k.slice(pre.length)), t=+PUMPNOTE[k]||now;
-    if(!/^(hold|down)\|/.test(id) && now-t>7*86400000){ old.push(k); continue; }   // a week old = forgotten (a hold / breakdown truck's goes with its alert)
+    // a week old = forgotten (a hold / breakdown truck's goes with its alert) — but never while its check is still listed
+    // (it would come back as new), and not before this device has listed its checks once (user 2026-12-04)
+    if(!/^(hold|down)\|/.test(id) && now-t>7*86400000 && CHK_LIVE && !CHK_LIVE.has(id)){ old.push(k); continue; }
     shared[id]=Math.max(shared[id]||0,t); }
   if(first){ const up=[...new Set(Object.keys(SKIP).map(skNorm))].filter(id=>!(id in shared)), at=id=>SKIP[id]||Math.max(...Object.keys(SKIP).filter(k=>skNorm(k)===id).map(k=>SKIP[k]));
     up.forEach(id=>{ shared[id]=at(id); PUMPNOTE[skKey(id)]=String(shared[id]); });
@@ -3690,14 +3693,34 @@ function holdWhen(x){ const tm=String(x.dep||'').trim().toUpperCase().replace(/^
 // very same minute another day would count as the same trip — rare.) A trip first seen 3 h or more after it left is
 // stale sheet data, not a new event: no alert.
 const holdKey=x=>`${x.flag==='down'?'down':'hold'}|${x.truck}|${x.dep}`;
+// The alert itself is SHARED (user 2026-12-04: the phone showed 3 breakdown trucks the laptop never had — each device only
+// kept the trips IT saw within 3 h of leaving). The first device that sees one writes it to the shared state as
+// PUMPNOTE['HS|<id>'] = its details; every device adds the shared ones to its own list, so the same alerts are on all of
+// them, and a Skip on one (shared by name, see skipSet) hides it on all of this person's devices.
+const HSK=id=>'HS|'+id;
+function holdsFromShared(){ let ch=false;
+  for(const k in PUMPNOTE){ if(k.indexOf('HS|')!==0||!PUMPNOTE[k]) continue; const id=k.slice(3); if(HOLDSEEN[id]) continue;
+    try{ const v=JSON.parse(PUMPNOTE[k]); if(v&&v.truck){ HOLDSEEN[id]=Object.assign(v,{last:v.last||v.seen||Date.now()}); ch=true; } }catch(e){} }
+  if(ch) stSet(KEY_HOLDSEEN,HOLDSEEN); }
+function holdShare(id){ if(BOT||!syncBase()) return; const e=HOLDSEEN[id]; if(!e) return;
+  const v=JSON.stringify({truck:e.truck, plant:e.plant, es:e.es, q:e.q, dep:e.dep, flag:e.flag, flagNote:e.flagNote, seen:e.seen, depAt:e.depAt});
+  if(PUMPNOTE[HSK(id)]===v) return; PUMPNOTE[HSK(id)]=v; stSet(KEY_PUMP,PUMPNOTE); syncPush('pump',HSK(id),v); }
 function rememberHolds(){ let ch=false; const now=Date.now();
+  try{ holdsFromShared(); }catch(e){}
   for(const x of ((TRUCKS&&TRUCKS.loaded)||[]).filter(x=>x.flag==='hold'||x.flag==='down')){ const id=holdKey(x), e=HOLDSEEN[id];
-    if(e){ if(now-(e.last||0)>5*60000){ e.last=now; ch=true; } continue; }   // the same trip, still listed
+    if(e){ if(now-(e.last||0)>5*60000){ e.last=now; ch=true; } if(!PUMPNOTE[HSK(id)]) holdShare(id); continue; }   // the same trip, still listed (shared if it is not yet)
     const mn=outMins(x); if(mn!=null && mn>HOLD_FRESH) continue;
-    HOLDSEEN[id]={truck:x.truck, plant:x.plant||'', es:x.es||'', q:x.q||0, dep:x.dep||'', flag:x.flag, flagNote:x.flagNote||'', seen:now, last:now, depAt:mn!=null?now-mn*60000:null}; ch=true; }
-  // forgotten only when skipped, a week old and off the loaded list for a day (its Skip goes with it)
-  const gone=[]; for(const id in HOLDSEEN){ const e=HOLDSEEN[id]; if(SKIP[id] && now-e.seen>7*86400000 && now-(e.last||e.seen)>86400000){ delete HOLDSEEN[id]; gone.push(id); ch=true; } }
-  if(gone.length) skipSet(gone,false);
+    HOLDSEEN[id]={truck:x.truck, plant:x.plant||'', es:x.es||'', q:x.q||0, dep:x.dep||'', flag:x.flag, flagNote:x.flagNote||'', seen:now, last:now, depAt:mn!=null?now-mn*60000:null}; ch=true;
+    holdShare(id); }
+  // what this device saw in the last 2 days and is not shared yet (seen before this build, or the truck is back) goes up too
+  for(const id in HOLDSEEN) if(!PUMPNOTE[HSK(id)] && now-(HOLDSEEN[id].seen||0)<2*86400000) holdShare(id);
+  // forgotten only when skipped, a week old and off the loaded list for a day (its Skip goes with it) — and only when the
+  // trucks list really loaded (empty / not loaded yet = every truck looked "off the list") and the SKIP itself is a week
+  // old: a Skip made today is never taken back (user 2026-12-04: Skipped alerts came back — the Skip of
+  // down|126|5:14 PM was cleared 10 s after it was made, by an old copy of that id on another device)
+  const gone=[]; if(TRUCKS&&TRUCKS.ok) for(const id in HOLDSEEN){ const e=HOLDSEEN[id]; if(SKIP[id] && now-SKIP[id]>7*86400000 && now-e.seen>7*86400000 && now-(e.last||e.seen)>86400000){ delete HOLDSEEN[id]; gone.push(id); ch=true; } }
+  if(gone.length){ skipSet(gone,false);
+    if(!BOT&&syncBase()) gone.forEach(id=>{ if(PUMPNOTE[HSK(id)]){ delete PUMPNOTE[HSK(id)]; syncPush('pump',HSK(id),''); } }); }
   if(ch){ stSet(KEY_HOLDSEEN,HOLDSEEN); stSet(KEY_SKIP,SKIP); } }
 let showSkipped=false;
 const gapId=(p,r)=>`gap|${p.key}|${r.l.t}`;
@@ -4103,6 +4126,7 @@ function renderCheckList(cb, items){
   // "Skip" = I looked at this one, it is fine: it leaves the list (and stops being marked in the truck log)
   // on this device until Undo. Kept in local storage; entries older than a week are dropped.
   const isSk=it=>it.ids?!!it.skipped:!!SKIP[it.id];
+  CHK_LIVE=new Set(items.flatMap(it=>it.ids||[it.id]));   // a Skip whose check is still listed is never "a week old = forgotten"
   const open=items.filter(it=>!isSk(it)), skipped=items.filter(isSk);
   // ⚠ on the All Pours tab while checks are waiting (act now / to check — the same ones the notifications are about)
   { const n=open.filter(it=>{ const s=(it.ui&&it.ui.sev)||'amber'; return s==='red'||s==='amber'; }).length;
@@ -6115,7 +6139,8 @@ function renderPwBox(){ const b=el('admPw'); if(!b) return; const on=!!PUMPNOTE[
     for(const [base,{e,sk}] of by){ if(!HOLDSEEN[base]) HOLDSEEN[base]=e; if(sk) SKIP[base]=sk; }
     for(const k in HOLDSEEN) if(!HOLDSEEN[k].last){ HOLDSEEN[k].last=Date.now(); ch=true; }   // (copies kept before "last" existed)
     if(ch){ stSet(KEY_HOLDSEEN,HOLDSEEN); stSet(KEY_SKIP,SKIP); } }
-  for(const k in SKIP){ if(/^(hold|down)\|/.test(k)) continue; if(Date.now()-SKIP[k]>7*86400000) delete SKIP[k]; }   // reviewed-check marks expire after a week (a hold / breakdown truck's goes with its alert)
+  // (reviewed-check marks a week old are dropped in skipsFromShared, once the checks are listed — not here at start-up,
+  // where a mark whose check is still open would be lost and the check come back: user 2026-12-04)
   const savedCfg=await stGet(KEY_CFG);
   if(savedCfg){
     if(savedCfg.sheetId)el('sheetId').value=savedCfg.sheetId;
