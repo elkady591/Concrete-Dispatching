@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261202-000001">
+<meta name="app-build" content="20261204-000001">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -6825,7 +6825,9 @@ function drawHourly(P,style){
   return cv; }let hpPrevKey='';
 function updateHourlyPreview(){
   const im=el('hpPrev'); if(!im || view!=='upcoming') return;
-  try{ const P=hourlyRows(), key=JSON.stringify([P.h0,P.cap,P.rows.map(r=>[r.code,r.h]),NCM_LOGO.complete]);
+  // the key = EVERYTHING the picture shows (user 2026-12-04: it did not change at once like the requests photo — only the
+  // code + hour cells were compared, so a new quantity / rate / pumps / temp / S.C / order kept the old picture)
+  try{ const P=hourlyRows(), key=JSON.stringify([P.h0,P.cap,P.rows,new Date().toDateString(),NCM_LOGO.complete]);
     if(key===hpPrevKey) return; hpPrevKey=key; im.src=drawHourly(P).toDataURL('image/png'); im.style.display='block'; }catch(e){ console.warn('hourly',e); } }
 NCM_LOGO.addEventListener('load',()=>{ hpPrevKey=''; updateHourlyPreview(); });
 async function hourlyBlob(){ const cv=hdDraw(()=>drawHourly()); const blob=await new Promise(res=>cv.toBlob(res,'image/png'));
