@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261204-000003">
+<meta name="app-build" content="20261208-000001">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -6782,7 +6782,7 @@ function drawHourly(P,style){
   // S.C as wide as its longest card (user 2026-12-02: "2/2018/240624/001" did not fit)
   const scW=(()=>{ const m=document.createElement('canvas').getContext('2d'); m.font='700 17px Calibri, Arial';
     return Math.min(260,Math.max(80,Math.ceil(Math.max(0,...P.rows.map(r=>m.measureText(String(r.sc||'')).width))+18))); })();
-  const cols=[['Contractor',140],['Code',104],['S.C',scW],['Quantity',96],['Pumps',140],['Temp',80],['Rate',72]];
+  const cols=[['Contractor',140],['Code',104],['S.C',scW],['Quantity',96],['Pumps',140],['Temp',80],['Rate',100]];
   const BR=P.rows.some(r=>r.grp)?34:0;   // room for the bracket arrows of a chain (like the plan photo)
   const leftW=cols.reduce((s,c)=>s+c[1],0), L=PAD+BR, X0=L+leftW, W=PAD*2+BR+leftW+HW*NN, topH=DR+TR*2, y0=PAD;
   const H=y0+topH+HH+Math.max(1,P.rows.length)*RH+PAD;
@@ -6822,7 +6822,7 @@ function drawHourly(P,style){
   y+=HH;
   if(!P.rows.length) cell(L,y,leftW+HW*NN,RH,'#fff','No requests running or coming','italic 16px Calibri, Arial','#6b7a90');
   P.rows.forEach(r=>{ const bg=r.run?T.runBg:'#fff';
-    const vals=[r.client,r.code,r.sc,r.qty!=null?fmt(r.qty,0)+' m³':'—',r.pumps||'—',r.tem||'—',r.rate?fmt(r.rate,0):'—'];
+    const vals=[r.client,r.code,r.sc,r.qty!=null?fmt(r.qty,0)+' m³':'—',r.pumps||'—',r.tem||'—',r.rate?fmt(r.rate,0)+' m³/h':'—'];   // m³/h like the requests photo (user 2026-12-08)
     cx=L; vals.forEach((v,k)=>{ cell(cx,y,cols[k][1],RH,bg,v,'700 17px Calibri, Arial',T.tx); cx+=cols[k][1]; });   // 17px: fits the 34-px row (user 2026-11-20)
     r.h.slice(0,NN).forEach((v,k)=>cell(X0+k*HW,y,HW,RH,v?T.cellOn:'#fff',v?fmt(v,v%1?1:0):'·','700 14px Calibri, Arial',v?T.cellTx:'#a8b3c4'));
     if(r.grp){   // the plan photo's bracket: out of the first row, down, an arrow into each following row
