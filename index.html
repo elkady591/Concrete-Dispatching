@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261208-000001">
+<meta name="app-build" content="20261209-000001">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -6744,10 +6744,13 @@ function hourlyRows(now){
   // not started: in Upcoming's order (its time, then the plan's order)
   const up=(VD.upcoming||[]).slice().sort((a,b)=>{ const ta=RT.get(a), tb=RT.get(b); return ((ta?ta.at:now)-(tb?tb.at:now))||((ta?0:1)-(tb?0:1)); });
   up.forEach(g=>{ const t=RT.get(g), sn=pumpSent(g);
-    const s=sn.length?sentPour(g,Math.min(...sn.map(x=>x.t)),now).ps:(t?Math.max(pourStartAt(g,t),now):now);
     // one after the other (user 2026-11-25): the one before closes its last hour, this one starts the NEXT hour —
     // never in the same hour, even if the one before has less than a truck left in it
     const pr=t&&t.est&&t.after?rowOf.get(t.after):null, from=pr?lastCol(pr)+1:0;
+    // behind a row of THIS table: it follows that row's last hour (drawn at the plan rate), not the app's estimate of when
+    // it finishes at its pace so far — they differ, and the table showed hours of nothing between them (user 2026-12-09:
+    // empty 3 PM to 7 PM behind a pour with 2 trucks loaded, estimated to end at 8 PM)
+    const s=sn.length?sentPour(g,Math.min(...sn.map(x=>x.t)),now).ps:(pr?now:(t?Math.max(pourStartAt(g,t),now):now));
     const r=Object.assign(base(g),{run:false, start:s}); r.h=spread(r.qty,r.rate,s,from); rows.push(r); rowOf.set(g,r); });
   // each chain (requests one after the other) kept together, like the plan photo (user 2026-12-02): the first of the chain
   // where it falls, the ones after it right under it, with the bracket arrow
