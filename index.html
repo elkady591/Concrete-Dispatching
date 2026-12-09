@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261209-000002">
+<meta name="app-build" content="20261209-000003">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -3785,8 +3785,22 @@ function flagLoads(groups){
   for(const k in byTruck){ const a=byTruck[k].sort((x,y)=>x.t-y.t);
     for(let i=1;i<a.length;i++) if(a[i].t-a[i-1].t<DUP_WINDOW){ for(const l of [a[i-1],a[i]]) if(!l.f.includes('entered twice?')) l.f.push('entered twice?'); } }
 }
-// <option>s for "➜ Move to…": every other request that has an ES (running ones first, then the ones still to come)
+// Edit trucks on a truck that was typed WITHOUT an ES (a station rule or the user gave it its request): its row is not in the
+// sheet's matrix, so "taken off" = no hand-attach + a T| OUT mark (ruleMap() then leaves it alone and Data checks lists it)
+const tlNo=l=>l&&l.ok?NOES.find(x=>ovKey(x.plant,x.truck,x.dep)===l.ok):null;
+async function tlOff(l){ const n=tlNo(l); if(n&&PUMPNOTE[noEsKey(n)]) await setEsFix(noEsKey(n),''); await setEsFix(l.ok,OV_OUT); }
+async function tlMove(l,to){ const n=tlNo(l);
+  if(n){ if(PUMPNOTE[l.ok]) await setEsFix(l.ok,''); await setEsFix(noEsKey(n),to); } else await setEsFix(l.ok,to); }
+// <option>s for "➜ Move to…", like the station rule's list: first the requests WITHOUT an ES (daily plan rows with no ES / app
+// requests), then the ones that have an ES (running ones first, then the ones still to come)
 function tlTargets(g){
+  const noEs=r=>{ const e=String(r.es||'').trim(); return !e||/^APP-/i.test(e); }, me=String(g.esId||g.elem||'').toUpperCase();
+  const first=(PLAN_ROWS||[]).filter(noEs).map(r=>({v:String(r.es||'').trim()||String(r.code||'').toUpperCase(), r}))
+    .filter((x,i,a)=>x.v&&x.v.toUpperCase()!==me&&a.findIndex(y=>y.v===x.v)===i);
+  const optNo=first.map(({v,r})=>`<option value="${esc(v)}">${esc((r.client?r.client+' ':'')+r.code)} · ${r.req!=null?fmt(r.req,0):'—'} m³${/^APP-/i.test(String(r.es||''))?' · app':' · no ES'}</option>`).join('');
+  const optEs=tlTargetsEs(g);
+  return (optNo?`<optgroup label="Requests without ES">${optNo}</optgroup>`:'')+(optEs?`<optgroup label="Requests with ES">${optEs}</optgroup>`:''); }
+function tlTargetsEs(g){
   const seen=new Set([String(g.esId||g.elem||'')]), list=[];
   for(const p of (VD.summary||[])){ const id=String(p.esId||'').trim(); if(!id||seen.has(id)) continue; seen.add(id);
     list.push({id, p, a:(p.status==='active'||p.status==='none')?0:(p.trucks>0&&!pourDone(p)?1:2)}); }
@@ -3824,9 +3838,9 @@ function renderChecks(pours){
     if(TL_EDIT){
       const what=r=>`TM ${r.l.k||'?'} · ${loadWhen(r.l)} · ${fmt(r.l.q)} m³`;
       lg.querySelectorAll('.tl-off').forEach(b=>b.addEventListener('click',()=>{ const r=rows[+b.dataset.i]; if(!r||!r.l.ok) return;
-        if(confirm(`Take ${what(r)} off ${elName(g)}?\n\nIt will count on no request and show in Data checks as a truck with no ES (every device). The sheet stays as it is.`)) setEsFix(r.l.ok,OV_OUT); }));
+        if(confirm(`Take ${what(r)} off ${elName(g)}?\n\nIt will count on no request and show in Data checks as a truck with no ES (every device). The sheet stays as it is.`)) tlOff(r.l); }));
       lg.querySelectorAll('.tl-mv').forEach(s=>s.addEventListener('change',()=>{ const r=rows[+s.dataset.i], to=s.value; if(!r||!r.l.ok||!to){ s.value=''; return; }
-        if(confirm(`Move ${what(r)} from ${elName(g)} to ${s.options[s.selectedIndex].text}?\n\nEvery device. The sheet stays as it is.`)) setEsFix(r.l.ok,to); else s.value=''; }));
+        if(confirm(`Move ${what(r)} from ${elName(g)} to ${s.options[s.selectedIndex].text}?\n\nEvery device. The sheet stays as it is.`)) tlMove(r.l,to); else s.value=''; }));
       lg.querySelectorAll('.tl-undo').forEach(b=>b.addEventListener('click',()=>{ const r=rows[+b.dataset.i]; if(r&&r.l.ok) setEsFix(r.l.ok,''); }));
     }
     el('tlCopy').addEventListener('click',async()=>{
@@ -3891,7 +3905,8 @@ const rulePour=to=>{ const T=String(to).toUpperCase(); return (VD.summary||[]).f
 function ruleNeed(r){ const g=rulePour(r.to), rq=ruleReq(r.to); return Math.max(num(r.qtyTo)||0, g&&g.required>0?g.required:0, rq?num(rq.req):0)||null; }
 function ruleMap(){ const R=stRules(), m=new Map(); if(!R.length) return m;
   const used=new Map();
-  NOES.filter(x=>!PUMPNOTE[noEsKey(x)]&&num(x.q)>=DP_START_MIX).map(x=>({x,at:noEsAt(x)})).filter(o=>o.at!=null).sort((a,b)=>a.at-b.at).forEach(o=>{
+  // (a truck taken off by hand — Edit trucks — is not given again: its T| key)
+  NOES.filter(x=>!PUMPNOTE[noEsKey(x)]&&!PUMPNOTE[ovKey(x.plant,x.truck,x.dep)]&&num(x.q)>=DP_START_MIX).map(x=>({x,at:noEsAt(x)})).filter(o=>o.at!=null).sort((a,b)=>a.at-b.at).forEach(o=>{
     const r=R.filter(r=>r.plant===o.x.plant&&o.at>=r.from&&(!r.until||o.at<r.until)).sort((a,b)=>b.from-a.from)[0]; if(!r) return;
     // one count per REQUEST (several stations can feed the same request), not per rule
     if(r.qty){ const T=String(r.to).toUpperCase(), need=ruleNeed(r), u=used.get(T)||0; if(need>0&&u>=need-0.5) return; used.set(T,u+num(o.x.q)); }
