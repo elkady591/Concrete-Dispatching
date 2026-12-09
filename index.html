@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261209-000001">
+<meta name="app-build" content="20261209-000002">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -335,6 +335,11 @@
   #truckLog .tl-card{margin-top:12px}
   .tl-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin-bottom:10px}
   .tl-tbl{width:100%}
+  .tl-head .btn.on{background:rgba(52,211,153,.18);border-color:var(--green);color:var(--green)}
+  .tl-edhint{font-size:12px;color:var(--muted);margin:0 0 8px;padding:7px 10px;border-radius:8px;background:rgba(251,191,36,.09);border:1px solid rgba(251,191,36,.28)}
+  .tl-ed{display:flex;gap:6px;align-items:center}
+  .tl-ed .btn{padding:3px 9px;font-size:12px}
+  .tl-ed select{font-size:12px;padding:3px 6px;max-width:190px}
   .tl-tbl thead th,.tl-tbl tbody td{padding:7px 10px;white-space:nowrap}
   .tl-tbl tbody tr.gap td{background:rgba(251,113,133,.10)}
   .tl-tbl tbody tr.gap td:first-child{box-shadow:inset 3px 0 0 var(--rose)}
@@ -2201,7 +2206,8 @@ function build(matrix, colHeader){
     if(endT!=null&&depT!=null&&endT<depT)endT+=86400000;
     // hourly-rate breakdown buckets by LOAD time = Departure (when the truck left the plant), NOT END/arrival —
     // so each window shows the m³ actually LOADED in that hour. Fall back to END only if departure is blank.
-    g.loads.push({t:(depT!=null?depT:endT), q, prev:prev?dk:'', p:plant, k:c.truck>=0?String(row[c.truck]||'').trim():'', nt:depT==null});
+    g.loads.push({t:(depT!=null?depT:endT), q, prev:prev?dk:'', p:plant, k:c.truck>=0?String(row[c.truck]||'').trim():'', nt:depT==null,
+      ok:ovKey(row[1],row[6],row[4])});   // ok = this truck's Edit-trucks key (see applyTruckEdits)
     if(prev){ g.carried=(g.carried||0)+q; g.carriedTrucks=(g.carriedTrucks||0)+1; if(!g.carriedFrom||dk<g.carriedFrom)g.carriedFrom=dk; }
     if(depT!=null&&(g.depMin==null||depT<g.depMin))g.depMin=depT;
     if(endT!=null&&(g.endMax==null||endT>g.endMax))g.endMax=endT;
@@ -3629,6 +3635,7 @@ async function goTruckLog(k){
   window.scrollTo({top:Math.max(0,window.scrollY+t.getBoundingClientRect().top-top-10),behavior:'smooth'});
 }
 let logKey=null;        // the pour whose truck log is open
+let TL_EDIT=false;      // "Edit trucks" is on in that truck log (✂ remove / ➜ move a truck)
 const MAX_LOAD=12;      // m³ — one truck above this is flagged
 const DUP_WINDOW=10*60000;
 const GAP_MIN=30*60000; // no target rate: a gap is only flagged above this, however fast the pour runs
@@ -3778,6 +3785,14 @@ function flagLoads(groups){
   for(const k in byTruck){ const a=byTruck[k].sort((x,y)=>x.t-y.t);
     for(let i=1;i<a.length;i++) if(a[i].t-a[i-1].t<DUP_WINDOW){ for(const l of [a[i-1],a[i]]) if(!l.f.includes('entered twice?')) l.f.push('entered twice?'); } }
 }
+// <option>s for "➜ Move to…": every other request that has an ES (running ones first, then the ones still to come)
+function tlTargets(g){
+  const seen=new Set([String(g.esId||g.elem||'')]), list=[];
+  for(const p of (VD.summary||[])){ const id=String(p.esId||'').trim(); if(!id||seen.has(id)) continue; seen.add(id);
+    list.push({id, p, a:(p.status==='active'||p.status==='none')?0:(p.trucks>0&&!pourDone(p)?1:2)}); }
+  list.sort((x,y)=>x.a-y.a||(y.p.endMax||0)-(x.p.endMax||0));
+  return list.slice(0,40).map(({id,p})=>`<option value="${esc(id)}">${esc((p.client?p.client+' ':'')+(p.elem||'—'))} · ES ${esc(id)}${p.required>0?' · '+fmt(p.required,0)+' m³':''}</option>`).join('');
+}
 function renderChecks(pours){
   const lg=el('truckLog'), cb=el('checkBox'); if(!lg||!cb) return;
   flagLoads(VD.summary.filter(g=>g.trucks>0));   // duplicates are looked for across every pour, closed ones too
@@ -3794,16 +3809,26 @@ function renderChecks(pours){
     lg.innerHTML=`<div class="card tl-card">
       <div class="tl-head"><h3 style="margin:0">Trucks — ${elName(g)}</h3>
         <span class="muted" style="font-size:12px">${no} trucks · ${fmt(g.delivered,0)} m³${rj.length?` · <b style="color:var(--rose)">${rj.length} rejected (${fmt(rjQ)} m³, not counted)</b>`:''}${nGap?` · <b style="color:var(--rose)">${nGap} gap${nGap>1?'s':''} to check</b>`:''}${nFl?` · <b style="color:var(--amber)">${nFl} flagged</b>`:''}${rows.ex?`<br>Target ${fmt(rows.ex.rate)} m³/h ÷ ${fmt(rows.ex.load)} m³ per truck = a truck every <b style="color:var(--ink)">${mins(rows.ex.every)}</b>`:'<br>No target rate on this element — gaps are judged against its own usual interval'}</span>
-        <span style="margin-inline-start:auto;display:flex;gap:8px"><button class="btn ghost" id="tlCopy" style="padding:4px 12px;font-size:12px">Copy</button><button class="btn ghost" id="tlClose" style="padding:4px 10px;font-size:12px">✕</button></span></div>
+        <span style="margin-inline-start:auto;display:flex;gap:8px"><button class="btn ghost${TL_EDIT?' on':''}" id="tlEdit" style="padding:4px 12px;font-size:12px" title="Take a truck off this request, or move it to another request">${TL_EDIT?'✓ Done editing':'✎ Edit trucks'}</button><button class="btn ghost" id="tlCopy" style="padding:4px 12px;font-size:12px">Copy</button><button class="btn ghost" id="tlClose" style="padding:4px 10px;font-size:12px">✕</button></span></div>
+      ${TL_EDIT?'<div class="tl-edhint">Edit trucks: <b>✂ Take off</b> = the truck counts on no request (it goes to Data checks as a truck with no ES) · <b>➜ Move to…</b> = count it on another request. Every device · the sheet itself does not change.</div>':''}
       <div class="tbl-wrap"><table class="tl-tbl">
-        <thead><tr><th>#</th><th>Loaded</th><th>Truck</th><th>Station</th><th>m³</th><th>Since previous</th><th>Check</th></tr></thead>
+        <thead><tr><th>#</th><th>Loaded</th><th>Truck</th><th>Station</th><th>m³</th><th>Since previous</th><th>Check</th>${TL_EDIT?'<th>Edit</th>':''}</tr></thead>
         <tbody>${rows.map((r,i)=>`<tr class="${r.flag?'gap':''}${r.l.prev?' prev':''}${r.l.rej?' rej':''}">
           <td class="num muted">${r.no}</td><td class="num">${loadWhen(r.l)}</td><td class="num" style="font-weight:800">${esc(r.l.k||'—')}</td>
           <td>${esc(r.l.p||'—')}</td><td class="num tl-q">${fmt(r.l.q)}</td>
           <td class="num ${r.flag?'':'muted'}">${r.gap!=null?mins(r.gap):'—'}</td>
-          <td>${r.l.rej?`<span class="tl-flag rejd" title="${esc(r.l.rej)}">Rejected</span>`:''}${r.flag?`<span class="tl-flag gap">${r.late!=null?'late '+mins(r.late)+' · room for '+r.room+' truck'+(r.room>1?'s':''):'long gap — check'}</span>`:''}${r.rev?'<span class="tl-flag rev">gap reviewed</span>':''}${r.fl.map(x=>`<span class="tl-flag${x.rev?' rev':''}">${esc(x.f)}${x.rev?' ✓':''}</span>`).join('')}</td></tr>`).join('')}
+          <td>${r.l.rej?`<span class="tl-flag rejd" title="${esc(r.l.rej)}">Rejected</span>`:''}${r.flag?`<span class="tl-flag gap">${r.late!=null?'late '+mins(r.late)+' · room for '+r.room+' truck'+(r.room>1?'s':''):'long gap — check'}</span>`:''}${r.rev?'<span class="tl-flag rev">gap reviewed</span>':''}${r.fl.map(x=>`<span class="tl-flag${x.rev?' rev':''}">${esc(x.f)}${x.rev?' ✓':''}</span>`).join('')}${(r.l.ok&&PUMPNOTE[r.l.ok]&&PUMPNOTE[r.l.ok]!==OV_OUT)?'<span class="tl-flag rev">moved here</span>':''}</td>${TL_EDIT?`<td class="tl-ed">${r.l.rej?'':`${(r.l.ok&&PUMPNOTE[r.l.ok]&&PUMPNOTE[r.l.ok]!==OV_OUT)?`<button class="btn ghost tl-undo" data-i="${i}" title="Put this truck back on the request it was typed for">↩ Undo move</button>`:`<button class="btn ghost tl-off" data-i="${i}" title="Count this truck on no request">✂ Take off</button><select class="tl-mv" data-i="${i}" title="Count this truck on another request"><option value="">➜ Move to…</option>${tlTargets(g)}</select>`}`}</td>`:''}</tr>`).join('')}
         </tbody></table></div></div>`;
-    el('tlClose').addEventListener('click',()=>{ logKey=null; renderAllPours(); });
+    el('tlClose').addEventListener('click',()=>{ logKey=null; TL_EDIT=false; renderAllPours(); });
+    el('tlEdit').addEventListener('click',()=>{ TL_EDIT=!TL_EDIT; renderAllPours(); });
+    if(TL_EDIT){
+      const what=r=>`TM ${r.l.k||'?'} · ${loadWhen(r.l)} · ${fmt(r.l.q)} m³`;
+      lg.querySelectorAll('.tl-off').forEach(b=>b.addEventListener('click',()=>{ const r=rows[+b.dataset.i]; if(!r||!r.l.ok) return;
+        if(confirm(`Take ${what(r)} off ${elName(g)}?\n\nIt will count on no request and show in Data checks as a truck with no ES (every device). The sheet stays as it is.`)) setEsFix(r.l.ok,OV_OUT); }));
+      lg.querySelectorAll('.tl-mv').forEach(s=>s.addEventListener('change',()=>{ const r=rows[+s.dataset.i], to=s.value; if(!r||!r.l.ok||!to){ s.value=''; return; }
+        if(confirm(`Move ${what(r)} from ${elName(g)} to ${s.options[s.selectedIndex].text}?\n\nEvery device. The sheet stays as it is.`)) setEsFix(r.l.ok,to); else s.value=''; }));
+      lg.querySelectorAll('.tl-undo').forEach(b=>b.addEventListener('click',()=>{ const r=rows[+b.dataset.i]; if(r&&r.l.ok) setEsFix(r.l.ok,''); }));
+    }
     el('tlCopy').addEventListener('click',async()=>{
       const txt=`${g.elem}${g.client?' ('+g.client+')':''} — ${no} trucks, ${fmt(g.delivered,0)} m3${rj.length?`, ${rj.length} rejected`:''}\n`+rows.map((r,i)=>`${r.no}\t${loadWhen(r.l)}\tTM ${r.l.k||'-'}\t${r.l.p||'-'}\t${fmt(r.l.q)} m3${r.l.rej?'\t<< REJECTED':''}${r.flag?'\t<< gap '+mins(r.gap):''}${(r.l.f||[]).length?'\t<< '+r.l.f.join(', '):''}`).join('\n');
       let ok=false; try{ await navigator.clipboard.writeText(txt); ok=true; }catch(e){
@@ -3821,7 +3846,25 @@ function renderChecks(pours){
    (swap beats one digit; then: running now, same station, near in time) and "Fix" moves those trucks onto
    it on every device — PUMPNOTE['e<wrong ES>|<date>'] = right ES. The sheet itself is not changed. */
 const esFixKey=(es,dk)=>'e'+es+'|'+dk;
+/* ---------- Edit trucks: take ONE truck off its request, or move it to another request ----------
+   PUMPNOTE['T|<plant>|<truck>|<departure>'] = the ES to count it on, or OV_OUT = counted on no request (it goes back to
+   Data checks as a truck with no ES). On every device; the sheet itself is not changed. */
+const ovKey=(p,k,d)=>'T|'+p+'|'+k+'|'+String(d||'').trim();
+const OV_OUT='=OUT';
+function applyTruckEdits(matrix){
+  for(let i=NOES.length-1;i>=0;i--) if(NOES[i].ov && PUMPNOTE[NOES[i].ov]!==OV_OUT) NOES.splice(i,1);   // an Undo: it is a counted truck again
+  if(!Object.keys(PUMPNOTE).some(k=>k.startsWith('T|')&&PUMPNOTE[k])) return matrix;
+  const out=[];
+  for(const r of matrix){ const k=ovKey(r[1],r[6],r[4]), v=PUMPNOTE[k];
+    if(!v){ out.push(r); continue; }
+    if(v===OV_OUT){
+      if(!NOES.some(x=>x.ov===k)) NOES.push({date:r[0]||'', plant:r[1], truck:String(r[6]||'').trim(), q:num(r[3]), dep:r[4]||'', row:[r[0],r[1],'',r[3],r[4],r[5],r[6]], ov:k});
+      continue; }
+    out.push([r[0],r[1],v,...r.slice(3)]); }
+  return out;
+}
 function applyEsFix(matrix){
+  matrix=applyTruckEdits(matrix);
   // trucks with NO ES that the user attached to a request in the app: PUMPNOTE['x<plant>|<truck>|<departure>'] = its ES
   const RM=ruleMap();   // + the trucks a station rule gives a request
   const att=NOES.filter(x=>x.row&&PUMPNOTE[noEsKey(x)]!==SM_MARK&&(PUMPNOTE[noEsKey(x)]||RM.has(noEsKey(x)))).map(x=>{ const r=x.row.slice(); r[2]=PUMPNOTE[noEsKey(x)]||RM.get(noEsKey(x)).to; return r; });
