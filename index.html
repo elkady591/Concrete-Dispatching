@@ -4263,12 +4263,25 @@ const TL_FREE_MIN=30*60000;   // gaps shorter than this are not labelled "free"
 function tlWindow(now){
   const hm=cutDaily()||'08:00';
   if(tlWin==='now12'||tlWin==='now24'||tlWin==='now'){ const h=tlWin==='now24'?24:12, s=Math.floor((now-20*60000)/300000)*300000;   // a little before now, so "now" is not on the edge
+    if(tlEndAuto!=null&&tlWin!=='now24') return {s, e:tlEndAuto, lab:`From now · to the last expected end (${Math.round((tlEndAuto-now)/3600000)} h)`};
     return {s, e:now+h*3600000, lab:`From now · next ${h} h`}; }
   if(/^\d{1,2}:\d{2}$/.test(tlWin)){ const s=lastDailyCut(tlWin,now); return {s, e:s+24*3600000, lab:`From ${timeShort(s)} · 24 h`}; }
   const c=planCutAt(), s=c!=null?c:lastDailyCut(hm,now); return {s, e:s+24*3600000, lab:`Work day · from ${cutLabel(s)}`};
 }
 const ovTxt=ms=>{ const m=Math.round(ms/60000); return m>=60?Math.floor(m/60)+'h '+(m%60)+'m':m+' min'; };   // a clash's length: 2h 18m
+// "Next 12 h" grows by itself: when a pour / planned request ends later than 12 h from now, the window runs to its end
+// (user 2026-12-10: 765 m³ left at 60 m³/h ended past the edge, its expected end was not visible). Two passes: the first one
+// over 7 days finds the last end of a pouring / planned bar, the second draws the window up to it (never under 12 h).
+let tlEndAuto=null;
 function plantTimeline(now){
+  now=now||Date.now();
+  if(tlWin!=='now12'&&tlWin!=='now') return plantTimeline0(now);
+  try{ tlEndAuto=now+7*24*3600000; const P=plantTimeline0(now); let m=0;
+    const lists=[...P.rows.values(),...P.pumps.values()]; lists.forEach(l=>l.forEach(x=>{ if((x.kind==='run'||x.kind==='plan')&&x.e>m&&x.e<tlEndAuto) m=x.e; }));
+    const HR=3600000, e=Math.min(now+7*24*HR,Math.max(now+12*HR,Math.ceil(m/HR)*HR+HR));
+    tlEndAuto=e>now+12*HR?e:null; return plantTimeline0(now);
+  } finally { tlEndAuto=null; } }
+function plantTimeline0(now){
   now=now||Date.now();
   const W=tlWindow(now), RT=requestTimes(), plants=PLANT_LIST(), rows=new Map(plants.map(p=>[p,[]])), nameOf=g=>(g.client?g.client+' ':'')+(g.elem||'');
   const dur=g=>{ const q=g.required!=null?g.required:g.planReq, r=g.rateManual!=null?g.rateManual:g.planRate; return q>0&&r>0?q/r*3600000:null; };
@@ -4453,7 +4466,7 @@ function renderPlantTimeline(kind){
   const pumpRows=()=>{ const L=[...T.pumps.values()], first=new Map(); L.forEach((l,i)=>{ const k=groupOf(l); if(k!=null&&!first.has(k)) first.set(k,i); });
     const rank=l=>{ const k=groupOf(l); return k==null?1e9:first.get(k); }; return L.map((l,i)=>[l,i]).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(([l])=>[l.lab,l]); };
   const entries=PU?pumpRows():[...T.rows.entries()].filter(([p,l])=>!l.hold);   // on hold = not drawn
-  const winChips=[['now12','Next 12 h'],['now24','Next 24 h']].map(([v,l])=>`<button type="button" class="ptl-w${tlWin===v?' on':''}" data-w="${v}">${l}</button>`).join('')
+  const winChips=[['now12','Next 12 h+'],['now24','Next 24 h']].map(([v,l])=>`<button type="button" class="ptl-w${tlWin===v?' on':''}" data-w="${v}">${l}</button>`).join('')
     +`<label class="ptl-w${/:/.test(tlWin)?' on':''}">From <select class="ptl-from"><option value="">…</option>${CUT_DAILY.map(v=>`<option value="${v}"${v===tlWin?' selected':''}>${timeShort(atHM(v,now))}</option>`).join('')}</select></label>`;
   const qtyRate=g=>{ const q=g.required!=null?g.required:g.planReq, r=g.rateManual!=null?g.rateManual:g.planRate; return `${q>0?fmt(q,0):'—'} m³ · ${r>0?fmt(r,0):'—'} m³/h`; };
   const AT=tlAt!=null?tlAtMoment(entries,tlAt):null, freeAt=AT?AT.filter(o=>!o.on.length&&!o.held).map(o=>o.p):[];
@@ -6849,7 +6862,10 @@ function drawHourly(P,style){
   // S.C as wide as its longest card (user 2026-12-02: "2/2018/240624/001" did not fit)
   const scW=(()=>{ const m=document.createElement('canvas').getContext('2d'); m.font='700 17px Calibri, Arial';
     return Math.min(260,Math.max(80,Math.ceil(Math.max(0,...P.rows.map(r=>m.measureText(String(r.sc||'')).width))+18))); })();
-  const cols=[['Contractor',140],['Code',104],['S.C',scW],['Quantity',96],['Pumps',140],['Temp',80],['Rate',100]];
+  // Pumps as wide as its longest text (user 2026-12-10: "63-(4.3)-(4.6)-(…" was cut with dots)
+  const pumpW=(()=>{ const m=document.createElement('canvas').getContext('2d'); m.font='700 17px Calibri, Arial';
+    return Math.min(420,Math.max(140,Math.ceil(Math.max(0,...P.rows.map(r=>m.measureText(String(r.pumps||'')).width))+18))); })();
+  const cols=[['Contractor',140],['Code',104],['S.C',scW],['Quantity',96],['Pumps',pumpW],['Temp',80],['Rate',100]];
   const BR=P.rows.some(r=>r.grp)?34:0;   // room for the bracket arrows of a chain (like the plan photo)
   const leftW=cols.reduce((s,c)=>s+c[1],0), L=PAD+BR, X0=L+leftW, W=PAD*2+BR+leftW+HW*NN, topH=DR+TR*2, y0=PAD;
   const H=y0+topH+HH+Math.max(1,P.rows.length)*RH+PAD;
