@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261209-000003">
+<meta name="app-build" content="20261210-000001">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -3728,6 +3728,12 @@ function rememberHolds(){ let ch=false; const now=Date.now();
   const gone=[]; if(TRUCKS&&TRUCKS.ok) for(const id in HOLDSEEN){ const e=HOLDSEEN[id]; if(SKIP[id] && now-SKIP[id]>7*86400000 && now-e.seen>7*86400000 && now-(e.last||e.seen)>86400000){ delete HOLDSEEN[id]; gone.push(id); ch=true; } }
   if(gone.length){ skipSet(gone,false);
     if(!BOT&&syncBase()) gone.forEach(id=>{ if(PUMPNOTE[HSK(id)]){ delete PUMPNOTE[HSK(id)]; syncPush('pump',HSK(id),''); } }); }
+  // …and when ANOTHER device forgot it (its shared copy and its Skip are gone), this device forgets its own copy too —
+  // else it came back here un-skipped (user 2026-12-10: TM 121 of 2-DEC, cleared on one device at 8:33, back on the other).
+  // Only an old trip (a week since first seen, off the list a day), and only when the shared state really came in.
+  if(TRUCKS&&TRUCKS.ok&&syncBase()&&Object.keys(PUMPNOTE).some(k=>k.startsWith('HS|')))
+    for(const id in HOLDSEEN){ const e=HOLDSEEN[id];
+      if(!PUMPNOTE[HSK(id)] && now-(e.seen||0)>7*86400000 && now-(e.last||e.seen||0)>86400000){ delete HOLDSEEN[id]; ch=true; } }
   if(ch){ stSet(KEY_HOLDSEEN,HOLDSEEN); stSet(KEY_SKIP,SKIP); } }
 let showSkipped=false;
 const gapId=(p,r)=>`gap|${p.key}|${r.l.t}`;
