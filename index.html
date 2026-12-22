@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261212-000001">
+<meta name="app-build" content="20261222-000001">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -3642,6 +3642,8 @@ const GAP_MIN=30*60000; // no target rate: a gap is only flagged above this, how
 const LATE_TOL=1.75;    // with a target rate: late = more than 1.75 × the expected truck-to-truck interval
                         // (a pour simply running a bit under target is not flagged; a hole big enough for a whole truck is)…
 const LATE_MIN=10*60000;// …and at least 10 min past it (so a 6-min interval isn't flagged at 9 min)
+// Data checks stay calm (user 2026-12-22: old ones, repeats, ones already skipped came back):
+const GAP_FRESH=3*3600000;    // a gap older than this is history (the truck log still lists it) — no card
 const KEY_SKIP='cmpour:chkskip';
 let SKIP={};            // checks the user marked as reviewed: {id: when}
 let CHK_LIVE=null;      // the ids of the checks listed now (null = not listed yet on this device)
@@ -4073,7 +4075,7 @@ function collectChecks(pours){
   rememberHolds();
   for(const [hid,x] of Object.entries(HOLDSEEN)){ const st=esc(x.plant||''), site=x.es?(()=>{ const n=esName(x.es); return n&&n.k?(n.c?n.c+' ':'')+n.k:'ES '+x.es; })():'';
     const dn=x.flag==='down', ST=dn?'BREAKDOWN':'ON HOLD', wh=esc(holdWhen(x));   // the day and the time
-    items.push({id:hid, kind:dn?'Breakdown truck loaded':'Hold truck loaded', cls:'rejd',
+    items.push({id:hid, ageH:48, ts:x.seen, kind:dn?'Breakdown truck loaded':'Hold truck loaded', cls:'rejd',
       txt:`TM ${esc(x.truck)} is ${ST} but was loaded${st?' at '+st:''} · ${wh}${x.q?' · '+fmt(x.q,0)+' m³':''}${site?' · '+esc(site):''}`,
       ui:{sev:'red', icon:dn?'🔧':'⏸', head:`${ST} truck loaded`, tags:[CT('TM '+esc(x.truck),'tk'), CT(wh), ...(st?[CT(st,'st')]:[]), ...(x.q?[CT(fmt(x.q,0)+' m³')]:[]), ...(site?[CT(esc(site),'el')]:[])],
         det:`${dn?'You marked it broken down':'You put it on hold'}${x.flagNote?' ('+esc(x.flagNote)+')':''} — it left the plant on ${wh}`}}); }
@@ -4097,7 +4099,7 @@ function collectChecks(pours){
         // two DIFFERENT contractors (or stations) in one drum can't be: then it is a wrong truck number -> red, act now
         const cls=new Set(grp.map(o=>String(o.p.client||'').trim().toUpperCase()).filter(Boolean)), sts=new Set(grp.map(o=>o.l.p).filter(Boolean));
         const odd=cls.size>1||sts.size>1;
-        items.push({id:`tworeq|${tk}|${t0}`, kind:odd?'Truck twice':'One truck, two requests', cls:odd?'noes':'', k:grp[0].p.key,
+        items.push({id:`tworeq|${tk}|${t0}`, ageH:12, kind:odd?'Truck twice':'One truck, two requests', cls:odd?'noes':'', k:grp[0].p.key,
           txt:odd?`TM ${esc(tk)} written twice within 10 min for ${cls.size>1?'different contractors':'different stations'} · ${grp.map(o=>`${elName(o.p)} ${fmt(o.l.q)} m³`).join(' + ')} — a wrong truck number?`
             :`TM ${esc(tk)} · ${grp.length} requests in one trip · ${grp.map(o=>`${elName(o.p)} ${fmt(o.l.q)} m³`).join(' + ')} = ${fmt(tot)} m³`,
           ui:{sev:odd?'red':'amber', icon:'🚚', head:odd?`TM ${esc(tk)} written twice — ${cls.size>1?'2 contractors':'2 stations'}`:`TM ${esc(tk)} — ${grp.length} requests in one trip`, at:t0,
@@ -4114,20 +4116,23 @@ function collectChecks(pours){
         const tm=parseTime(x.dep); add(x.truck,{p:x.plant, q:x.q, t:tm!=null?ts(d,tm):null, on:PUMPNOTE[xk]===SM_MARK?'Start mix':'no ES'}); }
       const lo=[...fleet].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
       for(const [tk,L] of bad){ const t1=Math.max(...L.map(o=>o.t||0))||null, tot=L.reduce((a,o)=>a+num(o.q),0);
-        items.push({id:`badtm|${tk}|${L.length}`, kind:'Unknown truck', cls:'noes',
+        // (one id per wrong number — it used to end with the load count, so every new load made a "new" card)
+        items.push({id:`badtm|${tk}`, lgp:[`badtm|${tk}|`], ageH:24, kind:'Unknown truck', cls:'noes',
           txt:`TM ${esc(tk)} is not one of your trucks (${lo[0]}–${lo[lo.length-1]}) · ${L.length} load${L.length>1?'s':''} · ${fmt(tot,0)} m³ — a typo in the trucks sheet?`,
           ui:{sev:'red', icon:'🚚', head:`TM ${esc(tk)} is not one of your trucks`, at:t1,
             tags:[CT('TM '+esc(tk),'tk'), ...[...new Set(L.map(o=>o.p).filter(Boolean))].map(s=>CT(esc(s),'st')), CT(fmt(tot,0)+' m³'), ...[...new Set(L.map(o=>o.on))].map(s=>CT(esc(s),'el'))],
             det:`Your trucks are ${lo[0]} – ${lo[lo.length-1]}. Probably a typo in the trucks sheet — write the right truck number there`}}); } } }
   for(const p of pours){
     const rows=gapRows(p);
-    for(const r of rows){ if(r.l.rej) items.push({id:rejId(r.l), kind:'Rejected', cls:'rejd', k:p.key,
+    for(const r of rows){ if(r.l.rej) items.push({id:rejId(r.l), ageH:12, kind:'Rejected', cls:'rejd', k:p.key,
       txt:`${elName(p)} · ${esc(r.l.p||'—')} · TM ${esc(r.l.k||'—')} · ${loadWhen(r.l)} · ${fmt(r.l.q)} m³ — not counted${r.l.rej&&!/^rejected$/i.test(r.l.rej)?' ('+esc(r.l.rej)+')':''}`,
       ui:{sev:'red', icon:'⛔', head:'Rejected truck', at:r.l.t, tags:[elTag(p),...lTags(r.l)],
         det:`Not counted on the request${r.l.rej&&!/^rejected$/i.test(r.l.rej)?' · '+esc(r.l.rej):''}`}}); }
     // gaps: ONE line per element (the truck log lists each of them); Skip marks every gap listed now as reviewed,
     // so a new late truck brings the line back
-    const fl=rows.filter(r=>r.flag), flOpen=fl.filter(r=>!SKIP[gapId(p,r)]);
+    // only the gaps of the last 3 h (older = history, in the truck log). A NEW late truck is a new event: it brings the line
+    // back (and a push) even after a Skip — user 2026-12-22
+    const fl=rows.filter(r=>r.flag&&r.l.t!=null&&Date.now()-r.l.t<GAP_FRESH), flOpen=fl.filter(r=>!SKIP[gapId(p,r)]);
     if(fl.length){ const src=flOpen.length?flOpen:fl, worst=src.reduce((a,r)=>r.gap>a.gap?r:a,src[0]);
       const room=src.reduce((s,r)=>s+(r.room||0),0);
       items.push({ids:src.map(r=>gapId(p,r)), skipped:!flOpen.length, kind:rows.ex?'Late trucks':'Gaps', cls:'gap', k:p.key,
@@ -4146,7 +4151,7 @@ function collectChecks(pours){
     }
     const FLAG_DET={'no quantity':'The truck has no m³ in the sheet','no load time':'The truck has no departure time in the sheet','entered twice?':'Same truck twice within minutes — one may be a duplicate'};
     // ('entered twice?' gets no card of its own any more: the "same truck within 10 min" card below says it once per trip)
-    for(const r of rows){ for(const f of (r.l.f||[])) if(f!=='entered twice?') items.push({id:flagId(p,r.l,f), kind:f, cls:'', k:p.key, txt:`${elName(p)} · ${esc(r.l.p||'—')} · TM ${esc(r.l.k||'—')} · ${loadWhen(r.l)} · ${fmt(r.l.q)} m³`,
+    for(const r of rows){ for(const f of (r.l.f||[])) if(f!=='entered twice?') items.push({id:flagId(p,r.l,f), ageH:24, kind:f, cls:'', k:p.key, txt:`${elName(p)} · ${esc(r.l.p||'—')} · TM ${esc(r.l.k||'—')} · ${loadWhen(r.l)} · ${fmt(r.l.q)} m³`,
       ui:{sev:'amber', icon:'⚠️', head:f.charAt(0).toUpperCase()+f.slice(1), at:r.l.nt?null:r.l.t, tags:[elTag(p),...lTags(r.l)],
         det:FLAG_DET[f]||'More than one truck can carry — check the quantity in the sheet'}}); }
   }
@@ -4155,42 +4160,59 @@ function collectChecks(pours){
   try{ const RT=requestTimes(), now=Date.now();
     for(const g of (VD.upcoming||[])){ const t=RT.get(g); if(!t||t.est||now<t.at) continue;   // waiting behind its chain = no time of its own
       const nm=esc((g.client?g.client+' ':'')+g.elem), id=(g.esId||g.key)+'|'+t.at;
+      // ONE Skip per request for its whole start story (time to send → pumps not sent → time to start → not started):
+      // the Skip is under the request itself (its ES — a plan code repeats from day to day, so then with the day), not
+      // under the stage + planned time (user 2026-12-22: skipped "Time to start", then "Late start" / "Pumps not sent" of the
+      // same request came back; an "after …" time also moves). Old Skips of any stage of this ES still count.
+      const fam='start|'+(g.esId?g.esId:g.key+'|'+dateKey(new Date(t.at))), lgp=g.esId?['psend','plate','late','due'].map(s=>s+'|'+g.esId+'|'):[];
+      const SP=o=>{ o.fam=fam; o.lgp=lgp; o.ageH=8; items.push(o); };   // (a request not started 8 h after its time = forgotten, not an alert)
       // a request WITH pumps (user 2026-10-26): its time = the time to SEND the pumps; the first truck comes about 1½ h later.
       //   time came → "Time to send the pumps" · 30 min and not marked sent → "Pumps not sent" (red)
       //   sent, but no truck 1½ h after the time → "Not loaded yet" (red). Nothing about loading before that.
       const need=pumpReq(g.pumps), PT=pumpTimes(g,t); if(PT){ const sent=pumpSent(g), pl=esc(allPumpsLabel(g,need));
         if(!sent.length){
-          if(now-t.at<PUMP_SEND_LATE) items.push({id:`psend|${id}`, kind:'Send pumps', cls:'',
+          if(now-t.at<PUMP_SEND_LATE) SP({id:`psend|${id}`, kind:'Send pumps', cls:'',
             txt:`${nm} · planned ${t.time} — time to send the pumps ${pl}`,
             ui:{sev:'blue', icon:'🔔', head:'Time to send the pumps', at:t.at, tags:[elTag(g), CT('planned '+t.time,'tk'), CT('pumps '+pl)],
               det:'Mark them sent on the Upcoming card when they leave'}});
-          else items.push({id:`plate|${id}`, kind:'Pumps not sent', cls:'gap',
+          else SP({id:`plate|${id}`, kind:'Pumps not sent', cls:'gap',
             txt:`${nm} · planned ${t.time} — pumps ${pl} not marked sent (${mins(now-t.at)} late)`,
             ui:{sev:'red', icon:'🚧', head:`Pumps not sent — ${mins(now-t.at)} late`, at:t.at, tags:[elTag(g), CT('planned '+t.time,'tk'), CT('pumps '+pl)],
               det:'Its pumps should be on their way — send them, or mark them sent on the Upcoming card'}});
         } else if(now>=PT.load){ const due=PT.load;   // 1½ h after the pumps really left (not before its time + 1½ h)
-          items.push({id:`late|${id}`, kind:'Late start', cls:'gap',
+          SP({id:`late|${id}`, kind:'Late start', cls:'gap',
             txt:`${nm} · pumps sent, loading expected ${timeShort(due)} — no truck yet (${mins(now-due)} late)`,
             ui:{sev:'red', icon:'🕒', head:`Not loaded yet — ${mins(now-due)} late`, at:due, tags:[elTag(g), CT('planned '+t.time,'tk'), CT('loading ≈ '+timeShort(due),'tk')],
               det:'The pumps were sent — the first truck was due about 1½ h after they left'}}); }
         continue; }
       if(pumpSent(g).length && !t.afterDone) continue;
       const due=pourStartAt(g,t); if(now<due) continue;   // stationary / spider pumps: the plants start 1½ h after its time
-      if(now-due<LATE_START) items.push({id:`due|${id}`, kind:'Request due', cls:'',
+      if(now-due<LATE_START) SP({id:`due|${id}`, kind:'Request due', cls:'',
         txt:`${nm} · ${t.afterDone?`the request before it finished at ${t.time} — start this one`:`planned ${t.time} — it is time to start`}${g.pumps&&pumpReq(g.pumps).length?` · pumps ${esc(pumpLabel(pumpReq(g.pumps)))}`:''}`,
         ui:{sev:'blue', icon:'🔔', head:'Time to start', at:t.at, tags:[elTag(g), CT((t.afterDone?'after ':'planned ')+t.time,'tk'), ...(g.pumps&&pumpReq(g.pumps).length?[CT('pumps '+esc(pumpLabel(pumpReq(g.pumps))))]:[])],
           det:t.afterDone?'The request before it has finished — start this one':'Its planned time has come'}});
-      else items.push({id:`late|${id}`, kind:'Late start', cls:'gap',
+      else SP({id:`late|${id}`, kind:'Late start', cls:'gap',
         txt:`${nm} · ${t.afterDone?`the request before it finished at ${t.time}`:`planned ${t.time}`} — not started yet (${mins(now-due)} late)`,
         ui:{sev:'red', icon:'🕒', head:`Not started — ${mins(now-due)} late`, at:due, tags:[elTag(g), CT((t.afterDone?'after ':'planned ')+t.time,'tk')],
           det:'No truck has left for it yet'}}); } }catch(e){}
+  // old news goes by itself: a check whose event is older than its age limit (it.ageH hours) is "expired" — listed under
+  // Show skipped, no Skip needed, and the notifier never pushes it (it reads this same list)
+  { const nowT=Date.now(); for(const it of items){ const t0=it.ts!=null?it.ts:(it.ui&&it.ui.at);
+      if(it.ageH && t0!=null && nowT-t0>it.ageH*3600000) it.exp=true; } }
   return items;
 }
+// has the user Skipped this check — under its own id, its family (the request's start story), an older id it had, or an
+// older id with a counter that has since changed (lgp = prefixes)
+function skipHit(it){ if(it.ids) return !!it.skipped;
+  if(SKIP[it.id]||(it.fam&&SKIP[it.fam])||(it.lg||[]).some(k=>SKIP[k])) return true;
+  return (it.lgp||[]).length>0 && Object.keys(SKIP).some(k=>it.lgp.some(p=>k.startsWith(p))); }
+// every Skip key that hides it (Undo must remove them all)
+function skipKeysOf(it){ const ks=Object.keys(SKIP).filter(k=>k===it.id||k===it.fam||(it.lg||[]).includes(k)||(it.lgp||[]).some(p=>k.startsWith(p))); return ks.length?ks:[it.fam||it.id]; }
 function renderCheckList(cb, items){
   // "Skip" = I looked at this one, it is fine: it leaves the list (and stops being marked in the truck log)
   // on this device until Undo. Kept in local storage; entries older than a week are dropped.
-  const isSk=it=>it.ids?!!it.skipped:!!SKIP[it.id];
-  CHK_LIVE=new Set(items.flatMap(it=>it.ids||[it.id]));   // a Skip whose check is still listed is never "a week old = forgotten"
+  const isSk=it=>!!it.exp||skipHit(it);   // (an expired check = old news: it sits with the skipped ones)
+  CHK_LIVE=new Set(items.flatMap(it=>[...(it.ids||[it.id]),...(it.fam?[it.fam]:[])]));   // a Skip whose check is still listed is never "a week old = forgotten"
   const open=items.filter(it=>!isSk(it)), skipped=items.filter(isSk);
   // ⚠ on the All Pours tab while checks are waiting (act now / to check — the same ones the notifications are about)
   { const n=open.filter(it=>{ const s=(it.ui&&it.ui.sev)||'amber'; return s==='red'||s==='amber'; }).length;
@@ -4198,7 +4220,8 @@ function renderCheckList(cb, items){
   // one card per check: icon + the problem in big letters + WHERE as chips (element / station / truck) + what it means
   const btns=(it,sk)=>`${it.rule&&!sk?`<button class="chk-fix chk-rule" data-plant="${esc(it.rule.plant)}" data-from="${it.rule.from||''}" title="Every no-ES truck from this station goes to one request">📌 Station rule</button>`:''}${it.req&&!sk?`<button class="chk-fix chk-req" data-req="${esc(JSON.stringify(it.req))}" title="Write this request's details (contractor, code, quantity…) or attach it to a request">✎ Request</button>`:''}${it.sm&&!sk?it.sm.map(s=>`<button class="chk-fix chk-sm" data-key="${esc(s.key)}" data-to="${SM_MARK}" title="It really was the Start mix (priming batch) — count it as Start mix">🧪 ${s.tk?'TM '+esc(s.tk)+' = ':''}Start mix</button>`).join(''):''}${it.fix&&!sk?`<button class="chk-fix" data-key="${esc(it.fix.key)}" data-to="${esc(it.fix.to)}">Fix → ${esc(it.fix.to)}</button>`:''}${it.fixed
       ?`<button class="chk-fix chk-unfix" data-key="${esc(it.fixed.key)}" data-to="">Undo fix</button>`
-      :`<button class="chk-skip" data-id="${encodeURIComponent((it.ids||[it.id]).join('\n'))}" data-on="${sk?0:1}">${sk?'Undo':'Skip'}</button>`}`;
+      :(it.exp&&!skipHit(it))?'<span class="muted" style="font-size:11px">old — expired by itself</span>'
+      :`<button class="chk-skip" data-id="${encodeURIComponent((it.ids||(sk?skipKeysOf(it):[it.fam||it.id])).join('\n'))}" data-on="${sk?0:1}">${sk?'Undo':'Skip'}</button>`}`;
   const row=(it,sk)=>{ const u=it.ui||{sev:'amber',icon:'⚠️',head:esc(it.kind),tags:[],det:it.txt};
     return `<div class="ck ck-${u.sev}${it.k?' clk':''}${sk?' skipped':''}" ${it.k?`data-k="${encodeURIComponent(it.k)}"`:''}>
       <div class="ck-ic">${u.icon}</div>
@@ -4213,7 +4236,7 @@ function renderCheckList(cb, items){
   const sorted=open.slice().sort((a,b)=>(SEV[sevOf(a)]-SEV[sevOf(b)])||(((b.ui&&b.ui.at)||0)-((a.ui&&a.ui.at)||0)));
   const n=s=>open.filter(it=>sevOf(it)===s).length;
   const pill=(s,lab)=>n(s)?`<span class="ck-pill ck-${s}">${n(s)} ${lab}</span>`:'';
-  const foot=skipped.length?`<div class="chk-foot"><span class="filter-clear" id="chkShow">${showSkipped?'Hide':'Show'} skipped (${skipped.length})</span></div>`:'';
+  const foot=skipped.length?`<div class="chk-foot"><span class="filter-clear" id="chkShow">${showSkipped?'Hide':'Show'} skipped / old (${skipped.length})</span></div>`:'';
   // the station rules in force today, each with Stop
   { const op=stRules().filter(r=>!r.until).map(r=>r.plant+'|'+String(r.to).toUpperCase());   // copies made before -> merged once (any device)
     if(!BOT && op.length!==new Set(op).size) setTimeout(()=>mergeRules(),0); }
@@ -6990,7 +7013,11 @@ window.__notifyItems=function(){
   const pours=VD.summary.filter(g=>{const e=String(g.elem||'').trim(); return e&&e!==NOEL&&g.trucks>0&&!DONE[doneKey(g)];});
   flagLoads(VD.summary.filter(g=>g.trucks>0));
   const plain=h=>{ const d=document.createElement('div'); d.innerHTML=h; return d.textContent; };
-  return collectChecks(pours).filter(it=>!it.fixed).map(it=>({ids:it.ids||[it.id], kind:it.kind, k:it.k||'', text:plain(it.txt)}));
+  // a check somebody already Skipped (any name — the Skips are shared) is reviewed: no push for it (user 2026-12-22)
+  const anySk=new Set(); for(const k in PUMPNOTE) if(k.startsWith('K|')&&PUMPNOTE[k]) anySk.add(k.split('|').slice(2).join('|'));
+  const byAny=it=>it.ids?(it.ids.length>0&&it.ids.every(id=>anySk.has(id)))
+    :([it.id,it.fam,...(it.lg||[])].some(k=>k&&anySk.has(k))||(it.lgp||[]).some(p=>[...anySk].some(k=>k.startsWith(p))));
+  return collectChecks(pours).filter(it=>!it.fixed&&!it.exp&&!byAny(it)).map(it=>({ids:it.ids||[it.id], kind:it.kind, k:it.k||'', text:plain(it.txt)}));
 };
 
 /* ---------- arriving from a tapped notification ----------
