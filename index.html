@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261224-000001">
+<meta name="app-build" content="20261224-000002">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -6020,11 +6020,12 @@ function yardData(){
   const list=[...sites.entries()].sort((a,b)=>firstT(a[1])-firstT(b[1])||(a[0]<b[0]?-1:1)).map(([es,g])=>({es,elem:String(g.elem||es),client:String(g.client||""),
     delivered:Math.round(g.delivered||0), required:Math.round(g.required!=null?g.required:(g.planReq||0)), rate:g.cumRate!=null?g.cumRate:(g.rateCalc||0),
     target:(g.rateManual!=null?g.rateManual:g.planRate)||0, finish:g.finishAvg!=null?timeShort(g.finishAvg):"", idle:g.endMax!=null?Math.max(0,Math.floor((Date.now()-g.endMax)/60000)):0,
-    plants:[...new Set((g.loads||[]).map(l=>pc(l.p)))].filter(p=>ALL_PLANTS.includes(p)), info:infoOf(g)}));
+    plants:[...new Set((g.loads||[]).map(l=>pc(l.p)))].filter(p=>ALL_PLANTS.includes(p)), info:infoOf(g),
+    st:(VD.open||[]).includes(g)&&!pourDone(g)?"open":(VD.upcoming||[]).includes(g)?"wait":(VD.summary||[]).includes(g)?"closed":"none"}));   // wait = its pumps are there but no truck was loaded yet
   // not started yet, in Upcoming's order
   let coming=[]; try{ const RT=requestTimes(), nw=Date.now();
     coming=(VD.upcoming||[]).map(g=>({g,t:RT.get(g)})).sort((a,b)=>((a.t?a.t.at:nw)-(b.t?b.t.at:nw))||((a.t?0:1)-(b.t?0:1))).map(({g,t})=>{ const sent=pumpSent(g).map(x=>x.len), d=t&&new Date(t.at), other=d&&d.toDateString()!==new Date().toDateString();
-      return {client:String(g.client||""),elem:String(g.elem||g.esId||"?"),time:t?(other?d.getDate()+"/"+(d.getMonth()+1)+" ":"")+t.time:"",late:t&&!t.est&&nw>t.at&&!sent.length?Math.round((nw-t.at)/60000):0,
+      return {es:keyOf(g),client:String(g.client||""),elem:String(g.elem||g.esId||"?"),time:t?(other?d.getDate()+"/"+(d.getMonth()+1)+" ":"")+t.time:"",late:t&&!t.est&&nw>t.at&&!sent.length?Math.round((nw-t.at)/60000):0,
         q:Math.round(g.planReq||0),rate:g.planRate||0,pumps:String(g.pumps||""),sent,plants:planPlants(plantKey(g)),info:infoOf(g)}; }); }catch(e){}
   const tot={yesterday:PROD8.yesterday?(PROD8.yesterday.total!=null?PROD8.yesterday.total:PROD8.yesterday.rows.reduce((a,r)=>a+(r.q||0),0)):null, month:PROD.mtd||0};
   const prod={}, jobs={}, now=Date.now(); for(const p of ALL_PLANTS){ const r=((PROD8.today||{}).rows||[]).find(r=>pc(r.p)===p); prod[p]=Math.round((r&&r.q)||0);
