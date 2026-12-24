@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261223-000001">
+<meta name="app-build" content="20261224-000001">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -1510,6 +1510,10 @@
 
   <!-- ADMIN VIEW (only rendered for admin) -->
   <section id="adminView">
+    <div class="card" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
+      <div><h3 style="margin:0">🏗️ Live Yard</h3><div class="muted" id="yardSum" style="font-size:13px;margin-top:6px">3D view of the plants, trucks, pumps and pours, moving with the live data</div></div>
+      <button class="btn" id="yardOpen">Open Live Yard</button>
+    </div>
     <div class="card">
       <h3>Who's viewing now</h3>
       <div id="admWho"></div>
@@ -5995,6 +5999,47 @@ async function loadTrucks(){
     TRUCKS={loaded, available, breakdown:breakdown.filter(b=>!isOut(b)), hold, working:working2, order, ok:true};
   }catch(e){}
 }
+
+/* ---------- Live Yard (admin only) ----------
+   yard.html = the 3D scene; it holds no data. Opened from the Admin page in a full-screen frame: it says "ready", then gets
+   yardData() every 3 s while it is open. Closing removes the frame, so it costs nothing the rest of the time. */
+function yardData(){
+  const up=v=>String(v==null?"":v).trim().toUpperCase(), keyOf=g=>up(g.esId||g.key||g.elem)||"?", sites=new Map();
+  const pc=v=>{ const m=/^\s*([LV])\D*(\d)/i.exec(String(v||"")); return m?(m[1]+m[2]).toUpperCase():String(v||""); };   // "Liebherr 1" -> L1, "Vurmak 3" -> V3
+  const lastT=g=>Math.max(0,...(g.loads||[]).map(l=>l.t||0)), firstT=g=>{ const a=(g.loads||[]).map(l=>l.t).filter(Boolean); return a.length?Math.min(...a):Infinity; };
+  const infoOf=g=>[g.sc&&"Card "+g.sc, g.tem&&"TEM "+String(g.tem).replace(/\s+/g," "), g.mix&&"Grade "+g.mix].filter(Boolean).join(" · ");
+  const add=g=>{ const k=keyOf(g); if(!sites.has(k)) sites.set(k,g); return k; };
+  (VD.open||[]).filter(g=>!pourDone(g)).forEach(add);
+  // the pour of a loaded truck: its ES (or its code) — the one still going, else the last one loaded
+  const pourOf=es=>{ const e=up(es); if(!e) return null; const c=(VD.summary||[]).filter(g=>up(g.esId)===e||up(g.elem)===e||up(g.base)===e);
+    return c.sort((a,b)=>(pourDone(a)-pourDone(b))||(lastT(b)-lastT(a)))[0]||null; };
+  const loaded=(TRUCKS.loaded||[]).map(x=>{ const g=pourOf(x.es); let k;
+    if(g) k=add(g); else { k=up(x.es)||"?"; if(!sites.has(k)) sites.set(k,{elem:x.es||"No ES",client:"",delivered:0,loads:[]}); }
+    return {truck:String(x.truck),plant:pc(x.plant),es:k,dep:x.dep,elapsed:x.elapsed,q:x.q,action:x.action}; });
+  let pumps=[]; try{ pumps=pumpPlan(Date.now()).state.map(s=>{ const g=s.next||s.pour; return {len:s.len, st:s.st, es:s.st==="on"&&g?add(g):"", setup:!!s.setup, noop:!!s.noop, until:typeof s.until==="number"&&s.until>Date.now()?timeShort(s.until):"", next:s.st!=="on"&&s.next?String(s.next.elem||""):"", note:typeof s.note==="string"?s.note:""}; }); }catch(e){}
+  const list=[...sites.entries()].sort((a,b)=>firstT(a[1])-firstT(b[1])||(a[0]<b[0]?-1:1)).map(([es,g])=>({es,elem:String(g.elem||es),client:String(g.client||""),
+    delivered:Math.round(g.delivered||0), required:Math.round(g.required!=null?g.required:(g.planReq||0)), rate:g.cumRate!=null?g.cumRate:(g.rateCalc||0),
+    target:(g.rateManual!=null?g.rateManual:g.planRate)||0, finish:g.finishAvg!=null?timeShort(g.finishAvg):"", idle:g.endMax!=null?Math.max(0,Math.floor((Date.now()-g.endMax)/60000)):0,
+    plants:[...new Set((g.loads||[]).map(l=>pc(l.p)))].filter(p=>ALL_PLANTS.includes(p)), info:infoOf(g)}));
+  // not started yet, in Upcoming's order
+  let coming=[]; try{ const RT=requestTimes(), nw=Date.now();
+    coming=(VD.upcoming||[]).map(g=>({g,t:RT.get(g)})).sort((a,b)=>((a.t?a.t.at:nw)-(b.t?b.t.at:nw))||((a.t?0:1)-(b.t?0:1))).map(({g,t})=>{ const sent=pumpSent(g).map(x=>x.len), d=t&&new Date(t.at), other=d&&d.toDateString()!==new Date().toDateString();
+      return {client:String(g.client||""),elem:String(g.elem||g.esId||"?"),time:t?(other?d.getDate()+"/"+(d.getMonth()+1)+" ":"")+t.time:"",late:t&&!t.est&&nw>t.at&&!sent.length?Math.round((nw-t.at)/60000):0,
+        q:Math.round(g.planReq||0),rate:g.planRate||0,pumps:String(g.pumps||""),sent,plants:planPlants(plantKey(g)),info:infoOf(g)}; }); }catch(e){}
+  const tot={yesterday:PROD8.yesterday?(PROD8.yesterday.total!=null?PROD8.yesterday.total:PROD8.yesterday.rows.reduce((a,r)=>a+(r.q||0),0)):null, month:PROD.mtd||0};
+  const prod={}, jobs={}, now=Date.now(); for(const p of ALL_PLANTS){ const r=((PROD8.today||{}).rows||[]).find(r=>pc(r.p)===p); prod[p]=Math.round((r&&r.q)||0);
+    jobs[p]=[...sites.values()].filter(g=>(g.loads||[]).some(l=>pc(l.p)===p&&l.t&&now-l.t<90*60000)).map(g=>String(g.elem)); }   // what each plant has been loading in the last 90 min
+  const out=new Set(loaded.map(x=>x.truck)), row=b=>[String(b.truck),b.note||""];
+  return {at:new Date().toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"}), prod, jobs, up:coming, tot, sites:list, loaded, pumps,
+    empty:(TRUCKS.available||[]).map(String), down:(TRUCKS.breakdown||[]).map(row).filter(b=>!out.has(b[0])), hold:(TRUCKS.hold||[]).map(row).filter(b=>!out.has(b[0]))};
+}
+let YARD=null, yardTimer=null, yardT0=0, yardBack=null;   // yardBack: where Back goes when it was opened from Concrete Management's Home
+function yardSend(){ if(!YARD) return; if(!IS_ADMIN) return yardClose(); if(TRUCKS.ok&&(VD.summary.length||Date.now()-yardT0>8000)) YARD.contentWindow.postMessage({yard:"data",d:yardData()},location.origin); }
+function yardClose(quiet){ clearInterval(yardTimer); if(YARD){ YARD.remove(); YARD=null; document.documentElement.style.overflow=""; const b=yardBack; yardBack=null; if(b&&quiet!==true) b(); } }
+function yardOpen(back){ if(!IS_ADMIN) return false; yardBack=back||null; if(YARD) return true; yardT0=Date.now(); YARD=document.createElement("iframe"); YARD.id="yardFrame"; YARD.title="Live Yard"; YARD.allow="fullscreen"; YARD.src="./yard.html?v="+encodeURIComponent(APP_BUILD);
+  YARD.style.cssText="position:fixed;inset:0;width:100%;height:100%;border:0;z-index:99999;background:#0d1120"; document.body.appendChild(YARD); document.documentElement.style.overflow="hidden"; YARD.focus(); yardTimer=setInterval(yardSend,3000); return true; }
+window.addEventListener("message",e=>{ if(!YARD||e.origin!==location.origin||e.source!==YARD.contentWindow||!e.data) return; if(e.data.yard==="ready") yardSend(); else if(e.data.yard==="close") yardClose(); });
+document.addEventListener("click",e=>{ if(e.target.closest&&e.target.closest("#yardOpen")) yardOpen(); });
 
 /* ---------- truck mixer productivity (month to date) ----------
    The trucks sheet keeps a "Productivity" tab: one table  TM | Loaded Quantity | Trips | Trips not fully
