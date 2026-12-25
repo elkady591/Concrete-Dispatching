@@ -27,7 +27,7 @@
   <div id="msg">Opening Live Yard…</div>
   <button id="again" hidden>Open Live Yard</button>
 </div>
-<div id="signin" hidden>Live Yard is for Admin. Sign in as Admin above and it opens by itself.</div>
+<div id="signin" hidden>Enter the program password and your name above — Live Yard then opens by itself.</div>
 <script>
 const $=id=>document.getElementById(id), app=$('app');
 const buildOf=t=>(/name="app-build" content="([^"]+)"/.exec(t)||[])[1]||'';
@@ -39,9 +39,13 @@ fetchBuild().then(b=>build=b);
 function open(){
   clearTimeout(timer);
   let ok=false;
-  try{ ok=app.contentWindow.yardOpen(closed); }catch(e){}
+  try{ ok=app.contentWindow.yardOpen(closed,true); }catch(e){}
   if(ok){ $('cover').hidden=true; $('signin').hidden=true; app.focus(); return; }
-  // Dispatching is still loading, or nobody is signed in as Admin here: after ~15 s show the app so he can sign in
+  // Dispatching is still loading, or this device has not signed in yet: show the app as soon as it asks for the
+  // password / name (or after ~15 s), so they can sign in; the yard then opens by itself
+  let asks=false;
+  try{ asks=['authGate','nameGate','blockGate'].some(id=>{ const g=app.contentDocument.getElementById(id); return g&&g.style.display&&g.style.display!=='none'; }); }catch(e){}
+  if(asks) $('cover').hidden=true;
   if(++tries===50){ $('cover').hidden=true; $('signin').hidden=false; }
   timer=setTimeout(open,300);
 }

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261225-000012">
+<meta name="app-build" content="20261225-000013">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -6087,10 +6087,12 @@ function yardData(){
   return {at:new Date().toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"}), prod, jobs, up:coming, tot, sites:list, loaded, pumps,
     empty:(TRUCKS.available||[]).map(String), down:(TRUCKS.breakdown||[]).map(row).filter(b=>!out.has(b[0])), hold:(TRUCKS.hold||[]).map(row).filter(b=>!out.has(b[0]))};
 }
+let yardView=false;   // opened by the standalone Live Yard link: a signed-in device (program password + name) may watch
+function yardMay(view){ if(IS_ADMIN) return true; if(!view) return false; const b=el("blockGate"); if(b&&b.style.display!=="none") return false; try{ return !!localStorage.getItem(KEY_ME); }catch(e){ return false; } }
 let YARD=null, yardTimer=null, yardT0=0, yardBack=null;   // yardBack: where Back goes when it was opened from Concrete Management's Home
-function yardSend(){ if(!YARD) return; if(!IS_ADMIN) return yardClose(); if(TRUCKS.ok&&(VD.summary.length||Date.now()-yardT0>8000)) YARD.contentWindow.postMessage({yard:"data",d:yardData()},location.origin); }
+function yardSend(){ if(!YARD) return; if(!yardMay(yardView)) return yardClose(); if(TRUCKS.ok&&(VD.summary.length||Date.now()-yardT0>8000)) YARD.contentWindow.postMessage({yard:"data",d:yardData()},location.origin); }
 function yardClose(quiet){ clearInterval(yardTimer); if(YARD){ YARD.remove(); YARD=null; document.documentElement.style.overflow=""; const b=yardBack; yardBack=null; if(b&&quiet!==true) b(); } }
-function yardOpen(back){ if(!IS_ADMIN) return false; yardBack=back||null; if(YARD) return true; yardT0=Date.now(); YARD=document.createElement("iframe"); YARD.id="yardFrame"; YARD.title="Live Yard"; YARD.allow="fullscreen"; YARD.src="./yard.html?v="+encodeURIComponent(APP_BUILD);
+function yardOpen(back,view){ if(!yardMay(view)) return false; yardView=!!view; yardBack=back||null; if(YARD) return true; yardT0=Date.now(); YARD=document.createElement("iframe"); YARD.id="yardFrame"; YARD.title="Live Yard"; YARD.allow="fullscreen"; YARD.src="./yard.html?v="+encodeURIComponent(APP_BUILD);
   YARD.style.cssText="position:fixed;inset:0;width:100%;height:100%;border:0;z-index:99999;background:#0d1120"; document.body.appendChild(YARD); document.documentElement.style.overflow="hidden"; YARD.focus(); yardTimer=setInterval(yardSend,3000); return true; }
 window.addEventListener("message",e=>{ if(!YARD||e.origin!==location.origin||e.source!==YARD.contentWindow||!e.data) return; if(e.data.yard==="ready") yardSend(); else if(e.data.yard==="close") yardClose(); });
 document.addEventListener("click",e=>{ if(e.target.closest&&e.target.closest("#yardOpen")) yardOpen(); });
