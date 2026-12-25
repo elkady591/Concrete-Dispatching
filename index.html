@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261225-000005">
+<meta name="app-build" content="20261225-000006">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -6010,6 +6010,9 @@ function yardData(){
   const infoOf=g=>[g.sc&&"Card "+g.sc, g.tem&&"TEM "+String(g.tem).replace(/\s+/g," "), g.mix&&"Grade "+g.mix].filter(Boolean).join(" · ");
   const add=g=>{ const k=keyOf(g); if(!sites.has(k)) sites.set(k,g); return k; };
   (VD.open||[]).filter(g=>!pourDone(g)).forEach(add);
+  // the site's own stationary pumps (placing booms) and spiders marked ready on a request: ["4.7","4.4","Spider","Spider"]
+  const gear=g=>{ const p=sitePumps(g), out=[]; if(p) for(const x of siteItems(p.w+(p.s?" & "+p.s:""))) if(p.r[x]){ const k=siteKind(x), m=siteItems(p.w).includes(x)?"":"*"; if(k==="st") out.push(x.replace("S.P ","")+m); else if(k==="sp") for(let i=+((x.match(/^\d+/)||[1])[0]);i>0;i--) out.push("Spider"+m); } return out; };   // * = written under Spare Pumps
+  (VD.upcoming||[]).filter(g=>gear(g).length).forEach(add);
   // the pour of a loaded truck: its ES (or its code) — the one still going, else the last one loaded
   const pourOf=es=>{ const e=up(es); if(!e) return null; const c=(VD.summary||[]).filter(g=>up(g.esId)===e||up(g.elem)===e||up(g.base)===e);
     return c.sort((a,b)=>(pourDone(a)-pourDone(b))||(lastT(b)-lastT(a)))[0]||null; };
@@ -6017,10 +6020,13 @@ function yardData(){
     if(g) k=add(g); else { k=up(x.es)||"?"; if(!sites.has(k)) sites.set(k,{elem:x.es||"No ES",client:"",delivered:0,loads:[]}); }
     return {truck:String(x.truck),plant:pc(x.plant),es:k,dep:x.dep,elapsed:x.elapsed,q:x.q,action:x.action}; });
   let pumps=[]; try{ pumps=pumpPlan(Date.now()).state.map(s=>{ const g=s.next||s.pour; return {len:s.len, st:s.st, es:s.st==="on"&&g?add(g):"", setup:!!s.setup, noop:!!s.noop, until:typeof s.until==="number"&&s.until>Date.now()?timeShort(s.until):"", next:s.st!=="on"&&s.next?String(s.next.elem||""):"", note:typeof s.note==="string"?s.note:""}; }); }catch(e){}
+  // pumps written under "Spare Pumps" stand by at their pour: that many of the length are not opened
+  for(const [es,g] of sites){ const p=sitePumps(g); if(!p||!p.s) continue;
+    for(const x of siteItems(p.s)) if(siteKind(x)==="mob"){ const c=pumps.filter(q=>q.es===es&&q.len===+x&&!q.spare).pop(); if(c) c.spare=true; } }
   const list=[...sites.entries()].sort((a,b)=>firstT(a[1])-firstT(b[1])||(a[0]<b[0]?-1:1)).map(([es,g])=>({es,elem:String(g.elem||es),client:String(g.client||""),
     delivered:Math.round(g.delivered||0), required:Math.round(g.required!=null?g.required:(g.planReq||0)), rate:g.cumRate!=null?g.cumRate:(g.rateCalc||0),
     target:(g.rateManual!=null?g.rateManual:g.planRate)||0, finish:g.finishAvg!=null?timeShort(g.finishAvg):"", idle:g.endMax!=null?Math.max(0,Math.floor((Date.now()-g.endMax)/60000)):0,
-    plants:[...new Set((g.loads||[]).map(l=>pc(l.p)))].filter(p=>ALL_PLANTS.includes(p)), info:infoOf(g),
+    plants:[...new Set((g.loads||[]).map(l=>pc(l.p)))].filter(p=>ALL_PLANTS.includes(p)), info:infoOf(g), sp:gear(g),
     st:(VD.open||[]).includes(g)&&!pourDone(g)?"open":(VD.upcoming||[]).includes(g)?"wait":(VD.summary||[]).includes(g)?"closed":"none"}));   // wait = its pumps are there but no truck was loaded yet
   // not started yet, in Upcoming's order
   let coming=[]; try{ const RT=requestTimes(), nw=Date.now();
