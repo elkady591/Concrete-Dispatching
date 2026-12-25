@@ -6906,7 +6906,12 @@ function hourlyRows(now){
   const parOf=new Map(); rowOf.forEach((r,g)=>{ const t=RT.get(g), p=t&&t.after?rowOf.get(t.after):null; if(p&&p!==r) parOf.set(r,p); });
   const kids=new Map(); rows.forEach(r=>{ const p=parOf.get(r); if(p){ if(!kids.has(p)) kids.set(p,[]); kids.get(p).push(r); } });
   const ord=[], seen=new Set(), walk=r=>{ if(seen.has(r)) return; seen.add(r); ord.push(r); (kids.get(r)||[]).forEach(walk); };
-  rows.filter(r=>!parOf.has(r)).forEach(r=>{ const a=ord.length; walk(r); const n=ord.length-a;
+  // the ones that start first on top (user 2026-12-25: 10UKC at 3 PM sat under a chain starting at 4 PM, because the order was
+  // the REQUEST time — pumps go 1½ h before the pour): running first, then by the hour column each starts in, then its start,
+  // a request on its own before a chain starting the same hour; the rest keep their order (stable sort)
+  const fc=r=>{ const k=r.h.findIndex(v=>v>0); return k<0?1e9:k; };
+  const roots=rows.filter(r=>!parOf.has(r)).sort((x,y)=>((y.run?1:0)-(x.run?1:0))||((x.run&&y.run)?0:(fc(x)-fc(y))||((x.start||0)-(y.start||0))||((kids.has(x)?1:0)-(kids.has(y)?1:0))));
+  roots.forEach(r=>{ const a=ord.length; walk(r); const n=ord.length-a;
     if(n>1) for(let j=a;j<ord.length;j++) ord[j].grp=j===a?'first':(j===ord.length-1?'last':'mid'); });
   rows.forEach(walk); rows.length=0; ord.forEach(r=>rows.push(r));
   const tot=new Array(N).fill(0); rows.forEach(r=>r.h.forEach((v,i)=>tot[i]+=v));
