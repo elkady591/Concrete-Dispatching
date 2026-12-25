@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261225-000008">
+<meta name="app-build" content="20261225-000009">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -1202,6 +1202,7 @@
   .uc-site-l{margin-top:5px;display:flex;flex-wrap:wrap;align-items:center;gap:5px} .uc-site-t{min-width:52px;font-weight:700}
   .uc-sc{font:700 12px var(--mono);border-radius:99px;padding:3px 10px;border:1px dashed var(--line2);background:transparent;color:var(--ink);cursor:pointer}
   .uc-sc.uc-spm{border-color:var(--line2);color:var(--muted)} .uc-sc.sparing{outline:2px solid #b794f4;outline-offset:1px} .uc-sph{color:#b794f4;font-size:11px;align-self:center}
+.tl-site{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;font-size:12.5px}
 .uc-sc.mob{cursor:default;border-style:solid;color:var(--muted);background:rgba(255,255,255,.04)}
   .uc-sc.on{border-style:solid;border-color:color-mix(in srgb,var(--green) 60%,transparent);background:color-mix(in srgb,var(--green) 14%,transparent);color:var(--green)}
   .uc-site-b{margin-top:6px;font:inherit;font-size:12px;font-weight:800;border-radius:9px;padding:4px 11px;cursor:pointer;border:1px solid var(--line2);background:transparent;color:var(--ink)}
@@ -2513,7 +2514,7 @@ const siteItems=t=>String(t||'').split(/\s*[&,+]\s*|\s+and\s+|(?<=[\d)])\s*-\s*(
 // "Set spare" on a request's card: while it is on, tapping a site pump moves it between working and spare.
 // Of "2 SPIDERS" one spider moves at a time. At least one stays working.
 let siteSpareMode='';
-async function siteSpare(k,item,from){ const g=(VD.upcoming||[]).find(x=>siteKey(x)===k), p=g&&sitePumps(g); if(!p) return;
+async function siteSpare(k,item,from){ const g=[...(VD.upcoming||[]),...(VD.open||[]),...(VD.summary||[])].find(x=>siteKey(x)===k&&sitePumps(x)), p=g&&sitePumps(g); if(!p) return;
   let v={}; try{ v=JSON.parse(PUMPNOTE[k]||'{}'); }catch(e){} v.r=v.r||{};
   const L={w:siteItems(p.w),s:siteItems(p.s)}, to=from==='s'?'w':'s', i=L[from].indexOf(item); if(i<0) return;
   const spiders=x=>{ const m=String(x).match(/^(\d*)\s*spider/i); return m?(+m[1]||1):0; }, n=spiders(item);
@@ -2525,7 +2526,12 @@ async function siteSpare(k,item,from){ const g=(VD.upcoming||[]).find(x=>siteKey
     if(v.r[item]){ v.r[moved]=1; if(left) v.r[left+' Spider']=1; } }
   else { L[from].splice(i,1); L[to].push(moved); }
   v.w=L.w.join(' & '); v.s=L.s.join(' & '); v.by=ME||''; v.at=Date.now();
-  const j=JSON.stringify(v); PUMPNOTE[k]=j; stSet(KEY_PUMP,PUMPNOTE); rerender(); renderUpcoming(); await syncPush('pump',k,j); }
+  const j=JSON.stringify(v); PUMPNOTE[k]=j; stSet(KEY_PUMP,PUMPNOTE); rerender(); renderUpcoming(); renderAllPours(); await syncPush('pump',k,j); }
+// the site's stationary (🏗) and spider (🕷) pumps as buttons: Upcoming card, and the running pour's truck list
+const siteChipsHtml=p=>{ const sp=sitePumps(p); if(!sp) return '';
+    const ch=(t,spare)=>siteItems(t).filter(x=>siteKind(x)!=='mob').map(x=>{ const kd=siteKind(x), on=!!sp.r[x];
+      return `<button type="button" class="uc-sc${on?' on':''}${siteSpareMode===siteKey(p)?' sparing':''}" data-k="${esc(siteKey(p))}" data-i="${esc(x)}" data-l="${spare?'s':'w'}" title="${spare?'Spare · ':''}Tap when it is ready — then it goes in the WhatsApp photo">${on?'✓ ':''}${kd==='st'?'🏗 ':kd==='sp'?'🕷 ':''}${esc(x)}${spare?' <small>spare</small>':''}</button>`; }).join('');
+    const all=ch(sp.w,false)+(sp.s?ch(sp.s,true):''), on=siteSpareMode===siteKey(p); return all&&all+`<button type="button" class="uc-sc uc-spm${on?' on':''}" data-k="${esc(siteKey(p))}" title="Choose which of these are spare">${on?'✓ Done':'🅿 Set spare'}</button>${on?'<small class="uc-sph">tap a pump: working ⇄ spare</small>':''}`; };
 async function siteReady(k,item){ let v={}; try{ v=JSON.parse(PUMPNOTE[k]||'{}'); }catch(e){} v.r=v.r||{};
   if(v.r[item]) delete v.r[item]; else v.r[item]=1; v.by=ME||''; v.at=Date.now();
   const s=JSON.stringify(v); PUMPNOTE[k]=s; stSet(KEY_PUMP,PUMPNOTE); rerender(); await syncPush('pump',k,s); }
@@ -3853,6 +3859,7 @@ function renderChecks(pours){
         <span class="muted" style="font-size:12px">${no} trucks · ${fmt(g.delivered,0)} m³${rj.length?` · <b style="color:var(--rose)">${rj.length} rejected (${fmt(rjQ)} m³, not counted)</b>`:''}${nGap?` · <b style="color:var(--rose)">${nGap} gap${nGap>1?'s':''} to check</b>`:''}${nFl?` · <b style="color:var(--amber)">${nFl} flagged</b>`:''}${rows.ex?`<br>Target ${fmt(rows.ex.rate)} m³/h ÷ ${fmt(rows.ex.load)} m³ per truck = a truck every <b style="color:var(--ink)">${mins(rows.ex.every)}</b>`:'<br>No target rate on this element — gaps are judged against its own usual interval'}</span>
         <span style="margin-inline-start:auto;display:flex;gap:8px"><button class="btn ghost${TL_EDIT?' on':''}" id="tlEdit" style="padding:4px 12px;font-size:12px" title="Take a truck off this request, or move it to another request">${TL_EDIT?'✓ Done editing':'✎ Edit trucks'}</button><button class="btn ghost" id="tlCopy" style="padding:4px 12px;font-size:12px">Copy</button><button class="btn ghost" id="tlClose" style="padding:4px 10px;font-size:12px">✕</button></span></div>
       ${TL_EDIT?'<div class="tl-edhint">Edit trucks: <b>✂ Take off</b> = the truck counts on no request (it goes to Data checks as a truck with no ES) · <b>➜ Move to…</b> = count it on another request. Every device · the sheet itself does not change.</div>':''}
+      ${siteChipsHtml(g)?`<div class="tl-site"><b>Site pumps</b>${siteChipsHtml(g)}</div>`:''}
       <div class="tbl-wrap"><table class="tl-tbl">
         <thead><tr><th>#</th><th>Loaded</th><th>Truck</th><th>Station</th><th>m³</th><th>Since previous</th><th>Check</th>${TL_EDIT?'<th>Edit</th>':''}</tr></thead>
         <tbody>${rows.map((r,i)=>`<tr class="${r.flag?'gap':''}${r.l.prev?' prev':''}${r.l.rej?' rej':''}">
@@ -3862,6 +3869,7 @@ function renderChecks(pours){
           <td>${r.l.rej?`<span class="tl-flag rejd" title="${esc(r.l.rej)}">Rejected</span>`:''}${r.flag?`<span class="tl-flag gap">${r.late!=null?'late '+mins(r.late)+' · room for '+r.room+' truck'+(r.room>1?'s':''):'long gap — check'}</span>`:''}${r.rev?'<span class="tl-flag rev">gap reviewed</span>':''}${r.fl.map(x=>`<span class="tl-flag${x.rev?' rev':''}">${esc(x.f)}${x.rev?' ✓':''}</span>`).join('')}${(r.l.ok&&PUMPNOTE[r.l.ok]&&PUMPNOTE[r.l.ok]!==OV_OUT)?'<span class="tl-flag rev">moved here</span>':''}</td>${TL_EDIT?`<td class="tl-ed">${r.l.rej?'':`${(r.l.ok&&PUMPNOTE[r.l.ok]&&PUMPNOTE[r.l.ok]!==OV_OUT)?`<button class="btn ghost tl-undo" data-i="${i}" title="Put this truck back on the request it was typed for">↩ Undo move</button>`:`<button class="btn ghost tl-off" data-i="${i}" title="Count this truck on no request">✂ Take off</button><select class="tl-mv" data-i="${i}" title="Count this truck on another request"><option value="">➜ Move to…</option>${tlTargets(g)}</select>`}`}</td>`:''}</tr>`).join('')}
         </tbody></table></div></div>`;
     el('tlClose').addEventListener('click',()=>{ logKey=null; TL_EDIT=false; renderAllPours(); });
+    lg.querySelectorAll('.tl-site button').forEach(b=>b.addEventListener('click',()=>{ const k=b.dataset.k; if(b.classList.contains('uc-spm')){ siteSpareMode=siteSpareMode===k?'':k; renderAllPours(); } else if(siteSpareMode===k) siteSpare(k,b.dataset.i,b.dataset.l); else siteReady(k,b.dataset.i); }));
     el('tlEdit').addEventListener('click',()=>{ TL_EDIT=!TL_EDIT; renderAllPours(); });
     if(TL_EDIT){
       const what=r=>`TM ${r.l.k||'?'} · ${loadWhen(r.l)} · ${fmt(r.l.q)} m³`;
@@ -4862,10 +4870,7 @@ function renderUpcoming(){
     const sg=!on.length&&SUG.get(u[0]), sugL=sg&&sg.length?`<div class="uc-plsug">💡 Free for its whole pour: ${sg.map(p=>`<b>${esc(p)}</b>`).join(', ')} — tap one above</div>`:(sg?'<div class="uc-plsug">💡 No plant is free for its whole pour</div>':'');
     return `<div class="uc-plants">${lead||'🏭'} ${sameBtn}${PLANT_LIST().filter(st=>!plantHeld(st)||on.includes(st)).map(st=>`<button class="uc-pl${on.includes(st)?' on':''}${plantHeld(st)?' hd':''}" data-k="${encodeURIComponent(keys.join('\n'))}" data-p="${esc(st)}" title="${plantHeld(st)?'On HOLD — take it back on the Plants timeline (All Pours) first':'Planned plant'}">${esc(st)}${plantHeld(st)?' ⏸':''}</button>`).join('')}${tail}</div>${sugL}${warns.length?`<div class="uc-plwarn">${warns.join('<br>')}</div>`:''}`; };
   // + right after our pumps: the site's stationary (🏗 S.P 3.7) and spider (🕷) pumps — tap when ready (-> WhatsApp photo)
-  const siteChips=p=>{ const sp=sitePumps(p); if(!sp) return '';
-    const ch=(t,spare)=>siteItems(t).filter(x=>siteKind(x)!=='mob').map(x=>{ const kd=siteKind(x), on=!!sp.r[x];
-      return `<button type="button" class="uc-sc${on?' on':''}${siteSpareMode===siteKey(p)?' sparing':''}" data-k="${esc(siteKey(p))}" data-i="${esc(x)}" data-l="${spare?'s':'w'}" title="${spare?'Spare · ':''}Tap when it is ready — then it goes in the WhatsApp photo">${on?'✓ ':''}${kd==='st'?'🏗 ':kd==='sp'?'🕷 ':''}${esc(x)}${spare?' <small>spare</small>':''}</button>`; }).join('');
-    const all=ch(sp.w,false)+(sp.s?ch(sp.s,true):''), on=siteSpareMode===siteKey(p); return all&&all+`<button type="button" class="uc-sc uc-spm${on?' on':''}" data-k="${esc(siteKey(p))}" title="Choose which of these are spare">${on?'✓ Done':'🅿 Set spare'}</button>${on?'<small class="uc-sph">tap a pump: working ⇄ spare</small>':''}`; };
+  const siteChips=siteChipsHtml;
   // a pump can only be sent when one of that length is not on another pour right now (not broken down, not pouring /
   // setting up / kept for the next of a chain elsewhere). To send one from another site the user first frees it
   // there with ✓ on the Pumps page (user's rule) — so a pump is never counted in two places.
