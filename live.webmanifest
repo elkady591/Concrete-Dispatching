@@ -1,0 +1,17 @@
+{
+  "id": "./live.html",
+  "name": "Live Yard",
+  "short_name": "Live Yard",
+  "description": "3D view of plants, trucks, pumps and pours",
+  "lang": "en",
+  "start_url": "./live.html",
+  "scope": "./live.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d1120",
+  "theme_color": "#0d1120",
+  "icons": [
+    { "src": "live-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "live-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

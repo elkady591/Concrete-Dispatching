@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1120">
+<title>Live Yard</title>
+<link rel="manifest" href="live.webmanifest">
+<link rel="icon" href="live-192.png">
+<link rel="apple-touch-icon" href="live-192.png">
+<style>
+  html,body{margin:0;height:100%;background:#0d1120;color:#fff;font:15px system-ui,Segoe UI,Arial,sans-serif}
+  iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+  #cover{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0d1120;z-index:2;text-align:center;padding:20px}
+  #cover img{width:120px;height:120px}
+  #cover button,#signin button{font:600 15px system-ui,Segoe UI,Arial,sans-serif;border:0;border-radius:12px;padding:12px 22px;background:#1e6fb8;color:#fff;cursor:pointer}
+  #signin{position:fixed;left:0;right:0;bottom:0;z-index:2;background:#1F2A44;padding:14px;text-align:center}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<!-- Live Yard on its own, outside Concrete Management. The data and the yard are Concrete Dispatching's: it runs in the
+     frame underneath (hidden behind the cover) and is asked to open its yard, exactly as Concrete Management asks it. -->
+<iframe id="app" title="Concrete Dispatching" allow="fullscreen; web-share; clipboard-write"></iframe>
+<div id="cover">
+  <img src="live-192.png" alt="">
+  <div id="msg">Opening Live Yard…</div>
+  <button id="again" hidden>Open Live Yard</button>
+</div>
+<div id="signin" hidden>Live Yard is for Admin. Sign in as Admin above and it opens by itself.</div>
+<script>
+const $=id=>document.getElementById(id), app=$('app');
+const buildOf=t=>(/name="app-build" content="([^"]+)"/.exec(t)||[])[1]||'';
+const fetchBuild=()=>fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(buildOf).catch(()=>'');
+let build='', timer=null, tries=0;
+app.src='index.html?v='+Date.now();
+fetchBuild().then(b=>build=b);
+
+function open(){
+  clearTimeout(timer);
+  let ok=false;
+  try{ ok=app.contentWindow.yardOpen(closed); }catch(e){}
+  if(ok){ $('cover').hidden=true; $('signin').hidden=true; app.focus(); return; }
+  // Dispatching is still loading, or nobody is signed in as Admin here: after ~15 s show the app so he can sign in
+  if(++tries===50){ $('cover').hidden=true; $('signin').hidden=false; }
+  timer=setTimeout(open,300);
+}
+function closed(){ $('cover').hidden=false; $('msg').textContent='Live Yard'; $('again').hidden=false; }   // Back inside the yard
+$('again').onclick=()=>{ $('again').hidden=true; $('msg').textContent='Opening Live Yard…'; tries=0; open(); };
+open();
+
+// inside a frame Dispatching does not update itself, so this page reloads when a newer build is published
+setInterval(()=>fetchBuild().then(b=>{ if(b&&build&&b!==build) location.reload(); }),5*60*1000);
+</script>
+</body>
+</html>
