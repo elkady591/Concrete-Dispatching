@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261225-000009">
+<meta name="app-build" content="20261225-000010">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -6051,7 +6051,7 @@ function yardData(){
   const list=[...sites.entries()].sort((a,b)=>firstT(a[1])-firstT(b[1])||(a[0]<b[0]?-1:1)).map(([es,g])=>({es,elem:String(g.elem||es),client:String(g.client||""),
     delivered:Math.round(g.delivered||0), required:Math.round(g.required!=null?g.required:(g.planReq||0)), rate:g.cumRate!=null?g.cumRate:(g.rateCalc||0),
     target:(g.rateManual!=null?g.rateManual:g.planRate)||0, finish:g.finishAvg!=null?timeShort(g.finishAvg):"", idle:g.endMax!=null?Math.max(0,Math.floor((Date.now()-g.endMax)/60000)):0,
-    plants:[...new Set((g.loads||[]).map(l=>pc(l.p)))].filter(p=>ALL_PLANTS.includes(p)), info:infoOf(g), sp:gear(g), np:pumps.filter(q=>q.es===es&&!q.spare).length,
+    plants:[...new Set((g.loads||[]).map(l=>pc(l.p)))].filter(p=>ALL_PLANTS.includes(p)), info:infoOf(g), sp:gear(g), np:pumps.filter(q=>q.es===es&&!q.spare).length, sm:!!g.sm,
     st:g.sm?"sm":(VD.open||[]).includes(g)&&!pourDone(g)?"open":(VD.upcoming||[]).includes(g)?"wait":(VD.summary||[]).includes(g)?"closed":"none"}));   // wait = its pumps are there but no truck was loaded yet
   // not started yet, in Upcoming's order
   let coming=[]; try{ const RT=requestTimes(), nw=Date.now();
