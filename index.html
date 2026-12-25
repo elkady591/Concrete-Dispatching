@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261225-000011">
+<meta name="app-build" content="20261225-000012">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -2537,7 +2537,7 @@ async function siteSave(k,v){ v.by=ME||''; v.at=Date.now();
 // our mobile pumps of a request (asked for, or marked sent), plus any written as spare
 function mobList(g){ const sp=sitePumps(g), n=a=>a.reduce((m,l)=>(m[l]=(m[l]||0)+1,m),{});
   const A=[n(pumpReq(g.pumps)),n(pumpSent(g).map(x=>x.len)),n(sp?siteItems(sp.s).filter(x=>siteKind(x)==='mob').map(Number):[])], out=[];
-  for(const l of PUMPS) for(let i=Math.max(...A.map(a=>a[l]||0));i>0;i--) out.push(String(l));
+  for(const l of new Set(PUMPS)) for(let i=Math.max(...A.map(a=>a[l]||0));i>0;i--) out.push(String(l));
   return out; }
 // a request's pumps as buttons (Upcoming card, running pours, truck list): stationary 🏗 and spider 🕷 = ready marks,
 // our mobile 🚚 = shown when all=true (else only the spare ones, or while choosing); "Set spare" moves any of them
