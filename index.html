@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261225-000006">
+<meta name="app-build" content="20261225-000007">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -6016,9 +6016,12 @@ function yardData(){
   // the pour of a loaded truck: its ES (or its code) — the one still going, else the last one loaded
   const pourOf=es=>{ const e=up(es); if(!e) return null; const c=(VD.summary||[]).filter(g=>up(g.esId)===e||up(g.elem)===e||up(g.base)===e);
     return c.sort((a,b)=>(pourDone(a)-pourDone(b))||(lastT(b)-lastT(a)))[0]||null; };
-  const loaded=(TRUCKS.loaded||[]).map(x=>{ const g=pourOf(x.es); let k;
-    if(g) k=add(g); else { k=up(x.es)||"?"; if(!sites.has(k)) sites.set(k,{elem:x.es||"No ES",client:"",delivered:0,loads:[]}); }
-    return {truck:String(x.truck),plant:pc(x.plant),es:k,dep:x.dep,elapsed:x.elapsed,q:x.q,action:x.action}; });
+  // a truck the user marked 🧪 Start mix has no ES (its row in NOES carries the mark) and belongs to no element: it stands at "Start mix"
+  const hm=s=>{ const t=parseTime(String(s||"").replace(/^.*\s(\d{1,2}:\d{2}).*$/,"$1")); return t==null?null:t; };
+  const smRow=x=>up(x.es)?null:(NOES.find(y=>String(y.truck)===String(x.truck)&&y.plant===pc(x.plant)&&(hm(x.dep)==null||hm(y.dep)===hm(x.dep))&&PUMPNOTE[noEsKey(y)]===SM_MARK)||null);
+  const loaded=(TRUCKS.loaded||[]).map(x=>{ const sm=smRow(x), g=sm?null:pourOf(x.es); let k;
+    if(g) k=add(g); else { k=sm?"SM":up(x.es)||"?"; if(!sites.has(k)) sites.set(k,{elem:sm?"Start mix":x.es||"No ES",client:"",delivered:0,loads:[],sm:!!sm}); }
+    return {truck:String(x.truck),plant:pc(x.plant),es:k,dep:x.dep,elapsed:x.elapsed,q:x.q,action:x.action,sm:!!sm}; });
   let pumps=[]; try{ pumps=pumpPlan(Date.now()).state.map(s=>{ const g=s.next||s.pour; return {len:s.len, st:s.st, es:s.st==="on"&&g?add(g):"", setup:!!s.setup, noop:!!s.noop, until:typeof s.until==="number"&&s.until>Date.now()?timeShort(s.until):"", next:s.st!=="on"&&s.next?String(s.next.elem||""):"", note:typeof s.note==="string"?s.note:""}; }); }catch(e){}
   // pumps written under "Spare Pumps" stand by at their pour: that many of the length are not opened
   for(const [es,g] of sites){ const p=sitePumps(g); if(!p||!p.s) continue;
@@ -6026,8 +6029,8 @@ function yardData(){
   const list=[...sites.entries()].sort((a,b)=>firstT(a[1])-firstT(b[1])||(a[0]<b[0]?-1:1)).map(([es,g])=>({es,elem:String(g.elem||es),client:String(g.client||""),
     delivered:Math.round(g.delivered||0), required:Math.round(g.required!=null?g.required:(g.planReq||0)), rate:g.cumRate!=null?g.cumRate:(g.rateCalc||0),
     target:(g.rateManual!=null?g.rateManual:g.planRate)||0, finish:g.finishAvg!=null?timeShort(g.finishAvg):"", idle:g.endMax!=null?Math.max(0,Math.floor((Date.now()-g.endMax)/60000)):0,
-    plants:[...new Set((g.loads||[]).map(l=>pc(l.p)))].filter(p=>ALL_PLANTS.includes(p)), info:infoOf(g), sp:gear(g),
-    st:(VD.open||[]).includes(g)&&!pourDone(g)?"open":(VD.upcoming||[]).includes(g)?"wait":(VD.summary||[]).includes(g)?"closed":"none"}));   // wait = its pumps are there but no truck was loaded yet
+    plants:[...new Set((g.loads||[]).map(l=>pc(l.p)))].filter(p=>ALL_PLANTS.includes(p)), info:infoOf(g), sp:gear(g), np:pumps.filter(q=>q.es===es&&!q.spare).length,
+    st:g.sm?"sm":(VD.open||[]).includes(g)&&!pourDone(g)?"open":(VD.upcoming||[]).includes(g)?"wait":(VD.summary||[]).includes(g)?"closed":"none"}));   // wait = its pumps are there but no truck was loaded yet
   // not started yet, in Upcoming's order
   let coming=[]; try{ const RT=requestTimes(), nw=Date.now();
     coming=(VD.upcoming||[]).map(g=>({g,t:RT.get(g)})).sort((a,b)=>((a.t?a.t.at:nw)-(b.t?b.t.at:nw))||((a.t?0:1)-(b.t?0:1))).map(({g,t})=>{ const sent=pumpSent(g).map(x=>x.len), d=t&&new Date(t.at), other=d&&d.toDateString()!==new Date().toDateString();
