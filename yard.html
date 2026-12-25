@@ -337,23 +337,26 @@ function siteGear(s,i){ const list=s.sp||[]; if(!list.length) return; const cx=s
   const booms=list.filter(x=>!x.startsWith('Spider')&&!x.endsWith('*')), rest=list.filter(x=>!x.startsWith('Spider')&&x.endsWith('*')), sl=list.filter(x=>x.startsWith('Spider')), spiders=sl.length, live=sl.filter(x=>!x.endsWith('*')).length, np=booms.length+live, all=np, px=j=>cx+(j-(all-1)/2)*Math.min(5.2,(SW-4)/all), PZ=31, seen=key=>boomSeen.includes(key), keys=[];
   for(let j=0;j<np;j++) statPump(k,px(j),PZ);
   rest.forEach((n,j)=>{ const x=cx+SW/2-3.5-4.4*(j+DATA.pumps.filter(p=>p.spare&&p.es===s.es).length); statPump(k,x,66.5); label(()=>n.slice(0,-1)+' spare',x,4.6,66.5,'#b794f4','',id); });
-  // every placing boom and every spider stands ON the element, spread over it, and has its own stationary pump
+  // every placing boom and every spider stands ON the element and has its own stationary pump. Kept tidy: two rows
+  // along the back and front of the slab, every arm reaching straight in over it (never outside, never across a neighbour),
+  // and the pipes run inside the concrete
   const N=booms.length+spiders, cols=N>3?Math.ceil(N/2):N, rows=N>3?2:1, ze=z+(/UJA/i.test(s.elem)?hw+.8:9.4);
-  const at=u=>{ const r=rows>1?u%2:0, c=rows>1?u>>1:u; return [cx+(c-(cols-1)/2)*Math.min(9,15/Math.max(1,cols-1))+(r?.6:-.6), z+(rows>1?(r?4.6:-4.6):0)]; };
-  const feed=(p,ux,uz)=>{ const q=px(p); pipeRun(k,[[q,.5,PZ+3.5],[q+1.3,.45,PZ+3.5],[q+1.3,.45,ze+1+p*.35],[ux,.45,ze+1+p*.35],[ux,.45,ze],[ux,top+.35,ze],[ux,top+.35,uz]]); };
+  const at=u=>{ const r=rows>1?u%2:0, c=rows>1?u>>1:u; return [cx+(cols>1?(c/(cols-1)-.5)*Math.min(17,hw*1.6):0), z+(rows>1?(r?5:-5):-3.5)]; };
+  const inward=uz=>uz>z?PI/2:-PI/2;
+  const fedUnits=[...booms.keys(),...sl.map((x,j)=>x.endsWith('*')?-1:booms.length+j).filter(u=>u>=0)].sort((a,b)=>at(a)[0]-at(b)[0]||at(a)[1]-at(b)[1]);
+  const feed=u=>{ const p=fedUnits.indexOf(u), q=px(p), [ux,uz]=at(u); pipeRun(k,[[q,.5,PZ+3.5],[q+1.3,.45,PZ+3.5],[q+1.3,.45,ze+1+p*.3],[ux,.45,ze+1+p*.3],[ux,.45,uz],[ux,top+.3,uz]]); };
   booms.forEach((n,j)=>{ const [mx,mz]=at(j), mh=top+1.8;
     for(const [p,q] of[[-.35,-.35],[.35,-.35],[-.35,.35],[.35,.35]]) k.box(M.yellow,.12,mh,.12,mx+p,mh/2,mz+q); for(let y=0;y<mh-1;y+=1.2) k.rod(M.yellow,[mx-.35,y,mz+.35],[mx+.35,y+1.2,mz+.35],.045,4).rod(M.yellow,[mx+.35,y,mz-.35],[mx+.35,y+1.2,mz-.35],.045,4);
     k.cyl(M.tealD,.62,.62,.6,mx,mh+.1,mz,0,14);
-    feed(j,mx,mz);
-    const key=s.es+':'+n; keys.push(key); const yaw=Math.atan2(-(mz-z),(mx-cx)||.01), ca=Math.cos(yaw), sa=Math.sin(yaw); k.box(M.conc,1,.7,.9,mx-ca*1.3,mh+.55,mz+sa*1.3,[0,yaw,0]);
-    boomArm(g,mx,mh+.5,mz,yaw,2.7,top+.5,!seen(key));
+    feed(j);
+    const key=s.es+':'+n; keys.push(key); const yaw=inward(mz), ca=Math.cos(yaw), sa=Math.sin(yaw); k.box(M.conc,1,.7,.9,mx-ca*1.3,mh+.55,mz+sa*1.3,[0,yaw,0]);
+    boomArm(g,mx,mh+.5,mz,yaw,2.3,top+.5,!seen(key));
     label(()=>n,mx,mh+3.4,mz,'#34d399','',id); });
-  let fed=booms.length;
-  for(let j=0;j<spiders;j++){ const [sx,sz]=at(booms.length+j), y0=top+.1, hub=y0+1.7, idle=sl[j].endsWith('*');
+ for(let j=0;j<spiders;j++){ const [sx,sz]=at(booms.length+j), y0=top+.1, hub=y0+1.7, idle=sl[j].endsWith('*');
     for(const [p,q] of[[-1,-1],[1,-1],[-1,1],[1,1]]){ const kx=sx+p*1.2, kz=sz+q*1.2; k.rod(M.yellow,[sx,hub-.5,sz],[kx,hub-.2,kz],.13,8).rod(M.yellow,[kx,hub-.2,kz],[sx+p*2.1,y0+.1,sz+q*2.1],.13,8).cyl(M.black,.34,.34,.14,sx+p*2.1,y0+.1,sz+q*2.1,0,10); }
     k.cyl(M.tealD,.45,.55,1.4,sx,hub-.2,sz,0,12);
-    const key=s.es+':S'+j; keys.push(key); if(!idle) feed(fed++,sx,sz);
-    boomArm(g,sx,hub+.6,sz,Math.atan2(-(sz-z),(sx-cx)||.01),1.8,y0+.4,!idle&&!seen(key),idle);
+    const key=s.es+':S'+j; keys.push(key); if(!idle) feed(booms.length+j);
+    boomArm(g,sx,hub+.6,sz,inward(sz),1.7,y0+.4,!idle&&!seen(key),idle);
     label(()=>idle?'Spider spare':'Spider',sx,hub+2.6,sz,idle?'#b794f4':'#34d399','',id); }
   const G=k.build(); g.add(G); g.userData.id=id; scene.add(g); pickables.push(g);
   boomSeen=[...new Set([...boomSeen,...keys])].slice(-60); try{ localStorage.setItem('yard:booms',JSON.stringify(boomSeen)); }catch(e){} }

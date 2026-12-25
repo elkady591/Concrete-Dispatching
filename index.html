@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261225-000007">
+<meta name="app-build" content="20261225-000008">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -1201,7 +1201,8 @@
   .uc-site-h{font-weight:800;color:var(--ink);font-size:12.5px} .uc-site-h small{font-weight:600;color:var(--faint);margin-inline-start:4px}
   .uc-site-l{margin-top:5px;display:flex;flex-wrap:wrap;align-items:center;gap:5px} .uc-site-t{min-width:52px;font-weight:700}
   .uc-sc{font:700 12px var(--mono);border-radius:99px;padding:3px 10px;border:1px dashed var(--line2);background:transparent;color:var(--ink);cursor:pointer}
-  .uc-sc.mob{cursor:default;border-style:solid;color:var(--muted);background:rgba(255,255,255,.04)}
+  .uc-sc.uc-spm{border-color:var(--line2);color:var(--muted)} .uc-sc.sparing{outline:2px solid #b794f4;outline-offset:1px} .uc-sph{color:#b794f4;font-size:11px;align-self:center}
+.uc-sc.mob{cursor:default;border-style:solid;color:var(--muted);background:rgba(255,255,255,.04)}
   .uc-sc.on{border-style:solid;border-color:color-mix(in srgb,var(--green) 60%,transparent);background:color-mix(in srgb,var(--green) 14%,transparent);color:var(--green)}
   .uc-site-b{margin-top:6px;font:inherit;font-size:12px;font-weight:800;border-radius:9px;padding:4px 11px;cursor:pointer;border:1px solid var(--line2);background:transparent;color:var(--ink)}
   .uc-site.ok .uc-site-b{border-color:color-mix(in srgb,var(--green) 55%,transparent);color:var(--green)}
@@ -2509,6 +2510,22 @@ function allPumpsLabel(g,need){ const sp=sitePumps(g), si=sp?siteItems(sp.w).fil
 const siteItems=t=>String(t||'').split(/\s*[&,+]\s*|\s+and\s+|(?<=[\d)])\s*-\s*(?=[\d(A-Za-z])/i)
   .map(x=>x.replace(/\bpumps?\b/ig,'').replace(/(\d)(spider)/i,'$1 $2').replace(/\s+/g,' ').trim())
   .map(x=>{ const m=x.match(/^\(?\s*(?:s\.?\s*p\.?\s*)?(\d+\.\d+)\s*\)?$/i); return m?'S.P '+m[1]:x; }).filter(Boolean);
+// "Set spare" on a request's card: while it is on, tapping a site pump moves it between working and spare.
+// Of "2 SPIDERS" one spider moves at a time. At least one stays working.
+let siteSpareMode='';
+async function siteSpare(k,item,from){ const g=(VD.upcoming||[]).find(x=>siteKey(x)===k), p=g&&sitePumps(g); if(!p) return;
+  let v={}; try{ v=JSON.parse(PUMPNOTE[k]||'{}'); }catch(e){} v.r=v.r||{};
+  const L={w:siteItems(p.w),s:siteItems(p.s)}, to=from==='s'?'w':'s', i=L[from].indexOf(item); if(i<0) return;
+  const spiders=x=>{ const m=String(x).match(/^(\d*)\s*spider/i); return m?(+m[1]||1):0; }, n=spiders(item);
+  if(from==='w'&&L.w.length===1&&n<2){ alert('At least one pump stays working.'); return; }
+  let moved=item;
+  if(n){ const left=n-1, j=L[to].findIndex(spiders), have=j>=0?spiders(L[to][j]):0; moved=(have+1)+' Spider';
+    if(left) L[from][i]=left+' Spider'; else L[from].splice(i,1);
+    if(j>=0) L[to][j]=moved; else L[to].push(moved);
+    if(v.r[item]){ v.r[moved]=1; if(left) v.r[left+' Spider']=1; } }
+  else { L[from].splice(i,1); L[to].push(moved); }
+  v.w=L.w.join(' & '); v.s=L.s.join(' & '); v.by=ME||''; v.at=Date.now();
+  const j=JSON.stringify(v); PUMPNOTE[k]=j; stSet(KEY_PUMP,PUMPNOTE); rerender(); renderUpcoming(); await syncPush('pump',k,j); }
 async function siteReady(k,item){ let v={}; try{ v=JSON.parse(PUMPNOTE[k]||'{}'); }catch(e){} v.r=v.r||{};
   if(v.r[item]) delete v.r[item]; else v.r[item]=1; v.by=ME||''; v.at=Date.now();
   const s=JSON.stringify(v); PUMPNOTE[k]=s; stSet(KEY_PUMP,PUMPNOTE); rerender(); await syncPush('pump',k,s); }
@@ -4847,8 +4864,8 @@ function renderUpcoming(){
   // + right after our pumps: the site's stationary (🏗 S.P 3.7) and spider (🕷) pumps — tap when ready (-> WhatsApp photo)
   const siteChips=p=>{ const sp=sitePumps(p); if(!sp) return '';
     const ch=(t,spare)=>siteItems(t).filter(x=>siteKind(x)!=='mob').map(x=>{ const kd=siteKind(x), on=!!sp.r[x];
-      return `<button type="button" class="uc-sc${on?' on':''}" data-k="${esc(siteKey(p))}" data-i="${esc(x)}" title="${spare?'Spare · ':''}Tap when it is ready — then it goes in the WhatsApp photo">${on?'✓ ':''}${kd==='st'?'🏗 ':kd==='sp'?'🕷 ':''}${esc(x)}${spare?' <small>spare</small>':''}</button>`; }).join('');
-    return ch(sp.w,false)+(sp.s?ch(sp.s,true):''); };
+      return `<button type="button" class="uc-sc${on?' on':''}${siteSpareMode===siteKey(p)?' sparing':''}" data-k="${esc(siteKey(p))}" data-i="${esc(x)}" data-l="${spare?'s':'w'}" title="${spare?'Spare · ':''}Tap when it is ready — then it goes in the WhatsApp photo">${on?'✓ ':''}${kd==='st'?'🏗 ':kd==='sp'?'🕷 ':''}${esc(x)}${spare?' <small>spare</small>':''}</button>`; }).join('');
+    const all=ch(sp.w,false)+(sp.s?ch(sp.s,true):''), on=siteSpareMode===siteKey(p); return all&&all+`<button type="button" class="uc-sc uc-spm${on?' on':''}" data-k="${esc(siteKey(p))}" title="Choose which of these are spare">${on?'✓ Done':'🅿 Set spare'}</button>${on?'<small class="uc-sph">tap a pump: working ⇄ spare</small>':''}`; };
   // a pump can only be sent when one of that length is not on another pour right now (not broken down, not pouring /
   // setting up / kept for the next of a chain elsewhere). To send one from another site the user first frees it
   // there with ✓ on the Pumps page (user's rule) — so a pump is never counted in two places.
@@ -4921,7 +4938,7 @@ function renderUpcoming(){
        <div class="useq-l">${b.map((i,k)=>`<div class="useq-i"><span class="useq-n">${k+1}</span>${card(units[i])}</div>`).join('')}</div></div>`).join('')+'</div>';
   // app requests: delete / merge with the sheet copy / keep both
   const A=el('upcomingArea');
-  A.querySelectorAll('button.uc-sc').forEach(b=>b.addEventListener('click',()=>siteReady(b.dataset.k,b.dataset.i)));
+  A.querySelectorAll('button.uc-sc').forEach(b=>b.addEventListener('click',()=>{ const k=b.dataset.k; if(b.classList.contains('uc-spm')){ siteSpareMode=siteSpareMode===k?'':k; renderUpcoming(); } else if(siteSpareMode===k) siteSpare(k,b.dataset.i,b.dataset.l); else siteReady(k,b.dataset.i); }));
   A.querySelectorAll('.uc-edit').forEach(b=>b.addEventListener('click',()=>{ if(window.openReqForm) window.openReqForm({edit:b.dataset.id}); }));
   A.querySelectorAll('.uc-del:not(.uc-edit)').forEach(b=>b.addEventListener('click',async()=>{ const id=b.dataset.id;
     if(!confirm('Delete this request added in the app?')) return;
@@ -6011,7 +6028,7 @@ function yardData(){
   const add=g=>{ const k=keyOf(g); if(!sites.has(k)) sites.set(k,g); return k; };
   (VD.open||[]).filter(g=>!pourDone(g)).forEach(add);
   // the site's own stationary pumps (placing booms) and spiders marked ready on a request: ["4.7","4.4","Spider","Spider"]
-  const gear=g=>{ const p=sitePumps(g), out=[]; if(p) for(const x of siteItems(p.w+(p.s?" & "+p.s:""))) if(p.r[x]){ const k=siteKind(x), m=siteItems(p.w).includes(x)?"":"*"; if(k==="st") out.push(x.replace("S.P ","")+m); else if(k==="sp") for(let i=+((x.match(/^\d+/)||[1])[0]);i>0;i--) out.push("Spider"+m); } return out; };   // * = written under Spare Pumps
+  const gear=g=>{ const p=sitePumps(g), out=[]; if(p) for(const [txt,m] of [[p.w,""],[p.s,"*"]]) for(const x of siteItems(txt)) if(p.r[x]){ const k=siteKind(x); if(k==="st") out.push(x.replace("S.P ","")+m); else if(k==="sp") for(let i=+((x.match(/^\d+/)||[1])[0]);i>0;i--) out.push("Spider"+m); } return out; };   // * = written under Spare Pumps
   (VD.upcoming||[]).filter(g=>gear(g).length).forEach(add);
   // the pour of a loaded truck: its ES (or its code) — the one still going, else the last one loaded
   const pourOf=es=>{ const e=up(es); if(!e) return null; const c=(VD.summary||[]).filter(g=>up(g.esId)===e||up(g.elem)===e||up(g.base)===e);
