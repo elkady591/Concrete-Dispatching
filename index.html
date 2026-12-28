@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261228-000001">
+<meta name="app-build" content="20261228-000002">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -4413,12 +4413,13 @@ function plantTimeline0(now){
         if(b.p.setup&&(PP.busy[i]||[]).some(o=>o.p.fam===b.p.fam&&!o.p.setup&&o.end==null)) continue;   // a sibling is pouring on this pump: that one draws what follows
         if(b.p.setup){ const {ps,pe}=sentPour(g,b.start,now);   // sent, no truck yet: setting up -> its pour -> washing
           list.push({g, s:b.start, e:pe, kind:'plan', setup:true, txt:`setting up · ${nameOf(g)}${spOf?` · spare of ${esc(spOf)}`:''} · pour ≈${timeShort(ps)} → ≈${timeShort(pe)}`});
-          if(!chainTail(list,i,b.p.fam,pe)) list.push({g, s:pe, e:pe+WASH, kind:'wash', txt:`washing → ${timeShort(pe+WASH)}`}); continue; }
+          if(!spOf&&!chainTail(list,i,b.p.fam,pe)) list.push({g, s:pe, e:pe+WASH, kind:'wash', txt:`washing → ${timeShort(pe+WASH)}`}); continue; }   // a spare of this request never poured: free when it ends, no washing (user 2026-12-28)
         else list.push({g, s:b.start, e:nx&&b.end!=null?Math.min(runE,nx.start):runE, now:live?now:null, kind:b.end!=null?'done':'run', txt:`${nameOf(g)}${spOf?` · spare of ${esc(spOf)}`:''}${live&&ex!=null?' · ≈'+timeShort(ex):''}`});
         if(nx) continue;
         // kept on site for the rest of its chain — also while this pour still runs (its pumps don't go washing between
         // them): each request for qty ÷ rate, not started yet = it moves with now, then washing. No rate: waiting to the end.
         if(b.free==null && (PP.busy[i]||[]).some(o=>o!==b&&o.p.fam===b.p.fam&&(b.end==null?!o.p.setup&&o.end==null&&(o.start>b.start||(o.start===b.start&&PP.busy[i].indexOf(o)>PP.busy[i].indexOf(b))):o.start>=b.start||o.p.setup))) continue;   // its sibling on this pump goes on: that one draws what follows
+        if(spOf) continue;
         if(b.free==null && chainTail(list,i,b.p.fam,Math.max(runE,now),b.end==null)) continue;
         const wE=b.free!=null?b.free:runE+WASH; if(wE>runE) list.push({g, s:runE, e:wE, kind:'wash', txt:`washing → ${timeShort(wE)}`}); }
     });
@@ -4429,9 +4430,10 @@ function plantTimeline0(now){
         if(l.some(x=>x.g===g&&x.setup)) return;   // already drawn from its sent pumps (above)
         if(l.some(x=>x.kind==='stop'&&/no rate/.test(x.txt)&&x.g!==g&&SF(x.g)===SF(g))) return;   // the chain stops on one with no rate: its end is unknown, nothing to draw after it
         const sn=(pumpSpares(g).find(r=>+r.i===i)||{}).name;
-        l.push({g, s:s0, e:e0, kind:'plan', late:lateOf(g,t), txt:`${whenTxt(g,t)}${nameOf(g)}${sn?` · spare of ${esc(sn)}`:''}`}); }); }
+        l.push({g, s:s0, e:e0, kind:'plan', spare:!!sn, late:lateOf(g,t), txt:`${whenTxt(g,t)}${nameOf(g)}${sn?` · spare of ${esc(sn)}`:''}`}); }); }
     // a planned request washes after it too — unless the next of its chain follows on the same pump
     for(const l of pumps.values()) l.filter(x=>x.kind==='plan'&&!x.fromHold&&!x.setup).forEach(x=>{
+      if(x.spare) return;   // a spare never poured: free when its request ends
       if(l.some(y=>y.kind==='plan'&&y.g!==x.g&&SF(y.g)===SF(x.g)&&y.s>x.s&&y.s<x.e+WASH)) return;
       l.push({g:x.g, s:x.e, e:x.e+WASH, kind:'wash', txt:`washing → ${timeShort(x.e+WASH)}`}); });
     for(const [i,l] of pumps){ const keep=l.filter(x=>x.e>=W.s&&x.s<=W.e); keep.lab=l.lab; pumps.set(i,keep); }
