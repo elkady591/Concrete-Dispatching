@@ -285,7 +285,7 @@ function plantModel(c,x){ const k=new Kit(), z=-44, V=c[0]==='V', A=V?M.cladB:M.
 PL.forEach((c,i)=>plantModel(c,plantX(i)));
 
 /* ================= sites: one per open pour ================= */
-const SITES=[], cap=s=>Math.floor((SWS[s]-6)/4.4), X0=-38, siteX=i=>X0+SWS.slice(0,i).reduce((a,b)=>a+b,0)+SWS[i]/2+(RW-SUM)/2;
+const STAT_DZ=12, SITES=[], cap=s=>Math.floor((SWS[s]-6)/4.4), X0=-38, siteX=i=>X0+SWS.slice(0,i).reduce((a,b)=>a+b,0)+SWS[i]/2+(RW-SUM)/2;
 function siteModel(s,i){ const SW=SWS[i], cx=siteX(i), k=new Kit(), pct=s.required?Math.min(1,s.delivered/s.required):.3, prog=()=>s.delivered.toLocaleString()+(s.required?` / ${s.required.toLocaleString()} m³ · ${Math.round(Math.min(1,s.delivered/s.required)*100)}%`:' m³'), z=12, W=Math.min(26,SW*.5), id='site-'+s.es;
   plane(SW-1.2,49,cx,21.5,.035,slabT,13); plane(SW-1.2,18,cx,66,.035,slabT,13); for(let q=0;q<=cap(i);q++) k.box(M.steel,.12,.01,10,cx+(q-cap(i)/2)*4.4,.05,66.5); if(i) for(let z2=-2;z2<44;z2+=3) k.box(M.alu,.05,1.5,.05,cx-SW/2,.75,z2).box(M.cladG,.02,1.2,2.95,cx-SW/2,.85,z2+1.5);
   if(s.sm){ s.r=6; s.top=1; SITES[i]={r:6,top:1,z,px:[0,-1,1,-2,2,-3,3,-4].map(j=>cx+j*4.4),pz:4}; label(()=>`Start mix<small>${(q=>q+(q===1?" truck":" trucks"))(DATA.loaded.filter(t=>t.es===s.es).length)}</small>`,cx,0,40,'#38bdf8','big',id); INFO[id]=()=>['Start mix',DATA.loaded.filter(t=>t.es===s.es).map(t=>['Truck '+t.truck,t.plant+' · '+t.q+' m³'])]; FOCUS[id]=[[cx,2,20],[cx-18,31,85]]; return; }
@@ -336,6 +336,7 @@ const pipeRun=(k,pts)=>{ for(let i=1;i<pts.length;i++){ k.rod(M.black,pts[i-1],p
 function siteGear(s,i){ const list=s.sp||[]; if(!list.length) return; const cx=siteX(i), z=12, SW=SWS[i], W=Math.min(26,SW*.5), hw=/UJA/i.test(s.elem)?W*.46:W*.41, top=s.top||6, k=new Kit(), g=new THREE.Group(), id='site-'+s.es;
   const booms=list.filter(x=>!x.startsWith('Spider')&&!x.endsWith('*')), rest=list.filter(x=>!x.startsWith('Spider')&&x.endsWith('*')), sl=list.filter(x=>x.startsWith('Spider')), spiders=sl.length, live=sl.filter(x=>!x.endsWith('*')).length, np=booms.length+live, all=np, px=j=>cx+(j-(all-1)/2)*Math.min(5.2,(SW-4)/all), PZ=31, seen=key=>boomSeen.includes(key), keys=[];
   for(let j=0;j<np;j++) statPump(k,px(j),PZ);
+  if(SITES[i]){ SITES[i].spx=Array.from({length:Math.min(8,np)},(_,j)=>px(j)); SITES[i].spz=PZ; }   // where a mixer stands to unload into each stationary pump (the 'sdis' spots)
   rest.forEach((n,j)=>{ const x=cx+SW/2-3.5-4.4*(j+DATA.pumps.filter(p=>p.spare&&p.es===s.es).length); statPump(k,x,66.5); label(()=>n.slice(0,-1)+' spare',x,4.6,66.5,'#b794f4','',id); });
   // every placing boom and every spider stands ON the element and has its own stationary pump. Kept tidy: two rows
   // along the back and front of the slab, every arm reaching straight in over it (never outside, never across a neighbour),
@@ -381,12 +382,12 @@ scene.add(S0.build());
 const card=document.getElementById('card'); const inst=Q.has('still'); let cardId=null;
 /* ================= moving fleet: trucks and pumps drive real paths, driven by status changes =================
    want (from the data) -> place (a real spot) -> legs (forward / reverse) -> bicycle model, so turns sweep like a real truck */
-const LANE=2.4, OUT=52, GX=-42.5, AISLE=-54.8, UP=new THREE.Vector3(0,1,0), wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)), clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), ease=x=>{x=clamp(x,0,1);return x*x*x*(x*(6*x-15)+10);}, FACE={park:-H,plant:-H,ws:-H,slot:-H,pour:H,dis:-H,wash:H};
+const LANE=2.4, OUT=52, GX=-42.5, AISLE=-54.8, UP=new THREE.Vector3(0,1,0), wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)), clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), ease=x=>{x=clamp(x,0,1);return x*x*x*(x*(6*x-15)+10);}, FACE={park:-H,plant:-H,ws:-H,slot:-H,pour:H,dis:-H,sdis:-H,wash:H};
 const VEH=[], VID={}, occ=new Map(), siteOf=es=>Math.max(0,DATA.sites.findIndex(s=>s.es===es));
 const PLACE={
   park:(v,i)=>v.kind==='pump'?{x:-60-5.5*i,z:62.5,aisle:45,row:2}:i<14?{x:-62-4*i,z:7,row:0}:{x:-64-4.5*(i-14),z:28,aisle:16.8,row:1}, plant:(v,i)=>({x:plantX(i),z:-34.1}), ws:(v,i)=>({x:82.7+4.5*i,z:v.kind==='pump'?-28:-30}), wash:(v,i)=>({x:-90-8.5*i,z:-31.5}),
   slot:(v,i)=>{ const s=Math.floor(i/100),q=i%100; return {x:siteX(s)+(q%2?-1:1)*Math.ceil(q/2)*4.4-(cap(s)%2?0:2.2),z:OUT+14.5}; },
-  dis:(v,i)=>({x:Math.max(-31,SITES[i>>3].px[i&7]),z:SITES[i>>3].pz+13.4}), pour:(v,i)=>v.want?.spare?{x:siteX(i>>3)+SWS[i>>3]/2-3.5-4.4*(7-(i&7)),z:OUT+14.5,h:FACE.slot,sp:1}:{x:SITES[i>>3].px[i&7],z:SITES[i>>3].pz} };
+  dis:(v,i)=>({x:Math.max(-31,SITES[i>>3].px[i&7]),z:SITES[i>>3].pz+13.4}), sdis:(v,i)=>({x:SITES[i>>3].spx[i&7],z:SITES[i>>3].spz+STAT_DZ}), pour:(v,i)=>v.want?.spare?{x:siteX(i>>3)+SWS[i>>3]/2-3.5-4.4*(7-(i&7)),z:OUT+14.5,h:FACE.slot,sp:1}:{x:SITES[i>>3].px[i&7],z:SITES[i>>3].pz} };
 const slotFor=(v,s)=>DATA.sites[s]?.sm?take(v,'dis',s*8,8):take(v,'slot',s*100,Math.max(1,cap(s)-2*DATA.pumps.filter(p=>p.spare&&p.st==='on'&&p.es===DATA.sites[s]?.es).length));
 const pumpsAt=s=>DATA.pumps.filter(p=>p.st==='on'&&p.es===DATA.sites[s]?.es);
 const spot=(v,k,i)=>({k,i,h:FACE[k],...PLACE[k](v,i)}), okey=(v,p)=>(v.kind==='pump'&&(p.k==='park'||p.k==='ws')?'P':'T')+(p.k==='ws'?'W':p.k)+p.i;
@@ -394,11 +395,11 @@ function take(v,k,base=0,max=99){ for(let i=base;i<base+max;i++){ const p=spot(v
 const free=(v,p)=>{ if(p&&occ.get(p.key)===v) occ.delete(p.key); };
 
 /* legs from one spot to another; every trip between the plant and a site passes the gate */
-function route(v,a,b){ const legs=[]; let m=[], x=a.x, side='in', lane=0; const out=k=>k==='slot'||k==='pour'||k==='dis', flush=()=>{ if(m.length) legs.push({pts:m}); m=[]; }, rev=pts=>{ flush(); legs.push({rev:true,pts}); };
+function route(v,a,b){ const legs=[]; let m=[], x=a.x, side='in', lane=0; const out=k=>k==='slot'||k==='pour'||k==='dis'||k==='sdis', flush=()=>{ if(m.length) legs.push({pts:m}); m=[]; }, rev=pts=>{ flush(); legs.push({rev:true,pts}); };
   if(a.k==='park'){ if(a.row===0){ rev([[x,ROAD+LANE],[x-10,ROAD+LANE]]); x-=10; } else { rev([[x,a.aisle],[x-9,a.aisle]]); m.push([AISLE,a.aisle]); x=AISLE; } }
   else if(a.k==='wash'){ rev([[x,ROAD+LANE],[x-10,ROAD+LANE]]); x-=10; }
   else if(a.k==='slot'||a.k==='pour'){ rev([[x,OUT-LANE],[x+11,OUT-LANE]]); x+=11; side='out'; }
-  else if(a.k==='dis') side='out';
+  else if(a.k==='dis'||a.k==='sdis') side='out';
   const road=to=>{ lane=to<x||(v.kind==='pump'&&a.row===2&&side==='in')?ROAD-LANE:ROAD+LANE; if(Math.abs(to-x)>.5){ m.push([x,lane]); m.push([to,lane]); } x=to; };
   if(side==='out'&&!out(b.k)){ m.push([x,OUT-LANE],[GX+LANE,OUT-LANE]); x=GX+LANE; side='in'; }
   if(side==='in'&&out(b.k)){ road(GX-(v.kind==='pump'?-1.4:LANE)); if(v.kind==='pump') m.push([x,14],[GX-LANE,30]),x=GX-LANE; m.push([x,OUT+LANE]); side='gate'; }
@@ -406,7 +407,7 @@ function route(v,a,b){ const legs=[]; let m=[], x=a.x, side='in', lane=0; const 
   if(b.k==='park'){ if(b.row===0){ road(b.x); m.push([b.x,b.z]); } else { road(AISLE); m.push([AISLE,b.aisle],[b.x,b.aisle],[b.x,b.z]); } }
   else if(b.k==='wash'){ road(b.x); m.push([b.x,b.z]); }
   else if(b.k==='plant'||b.k==='ws'){ road(b.x+10*d); rev([[b.x,lane],[b.x,b.z]]); }
-  else if(b.k==='dis'){ const L=side==='gate'?OUT+LANE:OUT-LANE; m.push([x,L],[b.x+11*d,L]); rev([[b.x,L],[b.x,b.z]]); }
+  else if(b.k==='dis'||b.k==='sdis'){ const L=side==='gate'?OUT+LANE:OUT-LANE; m.push([x,L],[b.x+11*d,L]); rev([[b.x,L],[b.x,b.z]]); }
   else { const L=side==='gate'?OUT+LANE:OUT-LANE; m.push([x,L],[b.x,L],[b.x,b.z]); }
   flush(); return legs; }
 
@@ -491,13 +492,14 @@ function pick(v){ const w=v.want, k=v.place?.k, truck=v.kind==='truck';
   if(w.st==='wash') return k==='wash'?null:take(v,'wash',0,6)||(k==='park'?null:take(v,'park'));
   if(w.st==='load'||(w.st==='site'&&truck&&k==='park'&&!v.loaded)) return k==='plant'?null:take(v,'plant',Math.max(0,PL.indexOf(w.t.plant)),1);
   const s=siteOf(truck?w.t.es:w.es); if(!truck){ if(k==='pour'&&v.place.i>>3===s&&!!v.place.sp===!!w.spare) return null; if(!w.spare) return take(v,'pour',s*8,8); for(let j=7;j>=0;j--){ const q=take(v,'pour',s*8+j,1); if(q) return q; } return null; }
-  if((k==='slot'&&Math.floor(v.place.i/100)===s)||(k==='dis'&&v.place.i>>3===s)) return null; return slotFor(v,s)||(k==='park'?null:take(v,'park')); }
+  if((k==='slot'&&Math.floor(v.place.i/100)===s)||((k==='dis'||k==='sdis')&&v.place.i>>3===s)) return null; return slotFor(v,s)||(k==='park'?null:take(v,'park')); }
 function setUp(v){ v.want=v.kind==='truck'?wantTruck(v.no):wantPump(PDATA[v.no]); const p=v.want.st==='site'&&v.kind==='truck'?slotFor(v,siteOf(v.want.t.es))||take(v,'park'):pick(v)||take(v,'park'); v.put(p); v.loaded=v.want.st==='site'||p.k==='plant'; if(v.place?.k==='pour'&&!v.want.spare){ v.dep=1; showRig(v,true); } }
 let born=0; function send(v,p,why){ const a=v.place; const go=()=>{ const tr=plan(v,route(v,a,p)); if(!tr){ window.__retry=(window.__retry||0)+1; v.wait=2; v.q.unshift({fn:go}); return; } free(v,a); v.place=p; v.born=++born; v.trip=tr; };
   v.next=p; if(v.dep>0) v.q.push({dep:0}); v.q.push({fn:go}); if(p.k==='plant'||p.k==='pour') v.q.push({arrive:p.k}); v.why=why; paint(v); if(why) toast(v,why); }
 function think(v){ if(v.busy()||v.wait>0) return; const w=v.want,k=v.place?.k; if(v.kind==='pump'&&k==='pour'&&w.st==='site'&&v.place.i>>3===siteOf(w.es)){ if(w.spare&&v.dep>0){ if(!occ.get('Tdis'+v.place.i)) v.q.push({dep:0}); return; } if(!w.spare&&!v.dep&&!v.place.sp){ v.q.push({arrive:'pour'}); return; } } if(k==='plant'&&!v.loaded) return; if(k==='park'&&(w.st==='free'||w.st==='hold')) v.loaded=false; const p=pick(v); if(p){ if(k==='pour'){ const s=v.place.i>>3; let held=false; for(let j=0;j<8;j++){ const D=occ.get('Tdis'+(s*8+j)); if(D){ held=true; if(!D.busy()&&D.want.st==='site'){ const q=slotFor(D,s)||take(D,'park'); if(q) send(D,q,''); } } } if(held){ if(p.key) free(v,p); return; } v.leaving=s; }   // the truck behind the pump moves away first
     const from=k; send(v,p,p.k==='park'?(from==='slot'||from==='dis'||from==='pour'?'returned · coming in through the gate':from==='wash'?'washed · going to its place':'back to waiting'):p.k==='plant'?'going under Plant '+PL[p.i]:p.k==='slot'?(from==='plant'?'loaded · leaving through the gate':'on the way'):p.k==='wash'?'going to the wash bay':p.k==='pour'?'going to '+DATA.sites[p.i>>3].elem:p.k==='ws'?'breakdown · going to the workshop':''); return; }
-  if(k==='slot'){ const s=Math.floor(v.place.i/100), old=VEH.filter(o=>o.place?.k==='slot'&&Math.floor(o.place.i/100)===s&&!o.busy()).sort((a,b)=>mins(b.want.t?.elapsed||'')-mins(a.want.t?.elapsed||''))[0]; const moving=VEH.some(o=>o.kind==='pump'&&((o.busy()&&o.leaving===s)||(o.place?.k==='pour'&&o.place.i>>3===s&&(o.want.st!=='site'||siteOf(o.want.es)!==s)))); if(!moving&&old===v){ for(const o of VEH){ if(o.kind!=='pump'||o.place?.k!=='pour'||o.place.i>>3!==s||o.dep<1||o.busy()||o.want.st!=='site'||siteOf(o.want.es)!==s) continue; const d=take(v,'dis',o.place.i,1); if(d){ send(v,d,''); break; } } } } }
+  if(k==='slot'){ const s=Math.floor(v.place.i/100), old=VEH.filter(o=>o.place?.k==='slot'&&Math.floor(o.place.i/100)===s&&!o.busy()).sort((a,b)=>mins(b.want.t?.elapsed||'')-mins(a.want.t?.elapsed||''))[0]; const moving=VEH.some(o=>o.kind==='pump'&&((o.busy()&&o.leaving===s)||(o.place?.k==='pour'&&o.place.i>>3===s&&(o.want.st!=='site'||siteOf(o.want.es)!==s)))); if(!moving&&old===v){ let sent=false; for(const o of VEH){ if(o.kind!=='pump'||o.place?.k!=='pour'||o.place.i>>3!==s||o.dep<1||o.busy()||o.want.st!=='site'||siteOf(o.want.es)!==s) continue; const d=take(v,'dis',o.place.i,1); if(d){ send(v,d,''); sent=true; break; } }
+    if(!sent&&SITES[s]&&SITES[s].spx) for(let j=0;j<SITES[s].spx.length;j++){ const d=take(v,'sdis',s*8+j,1); if(d){ send(v,d,''); break; } } } } }
 function run(v,dt){ if(v.wait>0) v.wait-=dt; if(v.trip) return v.play(); if(v.wait>0) return; const j=v.q[0]; if(!j) return; if(j.fn){ v.q.shift(); j.fn(); } else if('dep' in j){ if(!v.rig) showRig(v,true); moved=true; v.dep=clamp(v.dep+Math.sign(j.dep-v.dep)*dt/8,0,1); if(v.dep===j.dep){ v.q.shift(); if(!j.dep) showRig(v,false); paint(v); } }
   else if(j.arrive==='plant'){ j.t=(j.t||0)+dt; v.pouring=true; v.loaded=j.t>2; if(j.t>6){ v.q.shift(); v.pouring=false; v.loaded=true; paint(v); } } else if(j.arrive==='pour'){ v.q.shift(); if(!v.want.spare){ v.dep=0; showRig(v,true); v.q.push({dep:1}); } } if(!v.q.length&&!v.leg) paint(v); }
 function status(v){ const k=v.place?.k,mv=v.trip,w=v.want; if(v.kind==='pump'){ if(v.dep>0&&v.dep<1) return v.q.some(j=>j.dep===0)?'Folding the boom':'Opening the boom'; return mv?({park:'Coming back',wash:'Going to wash',pour:'Going to the pour',ws:'Going to the workshop'}[k]):({park:{wash:'Waiting to wash',down:'Breakdown',site:'Going to the pour'}[w.st]||'Available',wash:'Washing',pour:w.spare?'Spare — standing by':'On pour',ws:'Breakdown'}[k]); }
