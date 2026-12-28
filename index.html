@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261228-000002">
+<meta name="app-build" content="20261228-000003">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -2626,7 +2626,7 @@ function pumpPlan(now){
   // how many pumps of this length the rest of a chain still asks for (no pumps written = it goes on with all of them)
   const chainWants=(fam,len)=>Math.max(0,...(VD.upcoming||[]).filter(h=>h.trucks===0&&SF(h)===fam).map(h=>{ const n=pumpReq(h.pumps); return n.length?n.filter(L=>L===len).length:Infinity; }));
   for(const p of pours){
-    const need=p.items.map(x=>x.len), got=[], missing=[], kept={};
+    const need=p.items.map(x=>x.len), got=[], missing=[], kept={}, stand={}; { const sp0=sitePumps(p.g); if(sp0) siteItems(sp0.s).filter(x=>siteKind(x)==='mob').forEach(x=>stand[+x]=(stand[+x]||0)+1); }   // pumps written as this request's spares ("Set spare"): they never pour
     for(const {len,at} of p.items){
       const ok=j=>!got.includes(j) && !pumpBroken(j,at) &&
         busy[j].every(b=>(b.free!=null && b.free<=at) || b.p.fam===p.fam);
@@ -2649,14 +2649,14 @@ function pumpPlan(now){
         if(best>=0){ busy[best].forEach(b=>{ if(b.end!=null && b.free!=null && b.free>at) b.free=at; }); i=best; }
       }
       if(i<0){ missing.push(len); continue; }
-      const spr=SP.get(i), isSp=!!spr && spr.to!==p.g && String(spr.from)===String(p.g.key);   // this pump is this pour's spare, taken: no washing, no chain
-      const keep=!isSp && (kept[len]||0)<chainWants(p.fam,len); if(keep) kept[len]=(kept[len]||0)+1;   // the rest of its chain needs this pump: no washing yet
+      const spr=SP.get(i), isSp=!!spr && spr.to!==p.g && String(spr.from)===String(p.g.key), isSt=!isSp && stand[len]>0 && (stand[len]--,true);   // this pump is this pour's spare, taken: no washing, no chain
+      const keep=!isSp && !isSt && (kept[len]||0)<chainWants(p.fam,len); if(keep) kept[len]=(kept[len]||0)+1;   // the rest of its chain needs this pump: no washing yet
       const hold=keep && p.end!=null && !p.setup && nextOf.has(p.fam) ? nextOf.get(p.fam) : null;
-      let free=isSp?p.end:p.end==null||hold?null:p.end+WASH;
+      let free=isSp||isSt?p.end:p.end==null||hold?null:p.end+WASH;
       // "Available now": on a pour still running it frees THIS pump at once (a spare pulled out and sent elsewhere —
       // the pour goes on with its other pumps); on a finished pour a top-up truck after the press cancels it
       const rel=pumpRelease(i); if(rel && rel>=at && (p.end==null || rel>=p.last)) free=free==null?rel:Math.min(free,rel);
-      got.push(i); busy[i].push({start:at, free, end:p.end, p, hold, keep, spare:isSp?spr:null});
+      got.push(i); busy[i].push({start:at, free, end:p.end, p, hold, keep, spare:isSp?spr:null, stand:isSt});
     }
     byPour.set(p.g,{need,got,missing,start:p.start,end:p.end});
   }
@@ -2670,6 +2670,7 @@ function pumpPlan(now){
       const s=fs!=null?sentPour(h,fs,Date.now()).ps:(th?pourStartAt(h,th):0); cur=Math.max(cur,s)+d; }
     return cur; };
   const freeOf=b=>{
+    if(b.stand&&b.free==null){ if(!ahead) return null; const e=b.p.setup?sentPour(b.p.g,b.start,Date.now()).pe:(b.p.g.finishAvg!=null?b.p.g.finishAvg:b.p.g.finishTgt); return e==null?null:Math.max(e,Date.now()); }   // a standing spare never poured: free when the pour ends, no washing
     if(b.hold && b.free==null){ if(!ahead) return null;   // kept on site for the next of its chain: it starts now (or at its time)
       const c=chainEnd(b.p.fam,Date.now()); return c==null?null:c+WASH; }
     if(b.p.setup){ if(!ahead||b.free!=null) return b.free; const c=b.keep?chainEnd(b.p.fam,Date.now()):null;   // (it stays for the rest of its chain)
@@ -2682,7 +2683,7 @@ function pumpPlan(now){
     const c=chainEnd(b.p.fam,Math.max(e,Date.now())); return c==null?null:c+WASH; };
   const state=PUMPS.map((len,i)=>{
     const pn=pumpNote(i), note=pn.text||(pn.code?'Breakdown':''), code=pn.code;
-    const live=busy[i].map(b=>{ const f=freeOf(b); return f===b.free?b:Object.assign({},b,{free:f, end:b.spare?f:f-WASH}); })
+    const live=busy[i].map(b=>{ const f=freeOf(b); return f===b.free?b:Object.assign({},b,{free:f, end:b.spare||b.stand?f:f-WASH}); })
       .filter(b=>b.start<=now && (b.free==null || now<b.free));
     // a pour actually pouring wins over a sibling still setting up, which wins over a washing one
     const cur=live.find(b=>b.end==null&&b.free==null&&!b.p.setup) || live.find(b=>b.end==null&&b.free==null) || live[live.length-1];
@@ -4413,13 +4414,13 @@ function plantTimeline0(now){
         if(b.p.setup&&(PP.busy[i]||[]).some(o=>o.p.fam===b.p.fam&&!o.p.setup&&o.end==null)) continue;   // a sibling is pouring on this pump: that one draws what follows
         if(b.p.setup){ const {ps,pe}=sentPour(g,b.start,now);   // sent, no truck yet: setting up -> its pour -> washing
           list.push({g, s:b.start, e:pe, kind:'plan', setup:true, txt:`setting up · ${nameOf(g)}${spOf?` · spare of ${esc(spOf)}`:''} · pour ≈${timeShort(ps)} → ≈${timeShort(pe)}`});
-          if(!spOf&&!chainTail(list,i,b.p.fam,pe)) list.push({g, s:pe, e:pe+WASH, kind:'wash', txt:`washing → ${timeShort(pe+WASH)}`}); continue; }   // a spare of this request never poured: free when it ends, no washing (user 2026-12-28)
+          if(!spOf&&!b.stand&&!chainTail(list,i,b.p.fam,pe)) list.push({g, s:pe, e:pe+WASH, kind:'wash', txt:`washing → ${timeShort(pe+WASH)}`}); continue; }   // a spare of this request never poured: free when it ends, no washing (user 2026-12-28)
         else list.push({g, s:b.start, e:nx&&b.end!=null?Math.min(runE,nx.start):runE, now:live?now:null, kind:b.end!=null?'done':'run', txt:`${nameOf(g)}${spOf?` · spare of ${esc(spOf)}`:''}${live&&ex!=null?' · ≈'+timeShort(ex):''}`});
         if(nx) continue;
         // kept on site for the rest of its chain — also while this pour still runs (its pumps don't go washing between
         // them): each request for qty ÷ rate, not started yet = it moves with now, then washing. No rate: waiting to the end.
         if(b.free==null && (PP.busy[i]||[]).some(o=>o!==b&&o.p.fam===b.p.fam&&(b.end==null?!o.p.setup&&o.end==null&&(o.start>b.start||(o.start===b.start&&PP.busy[i].indexOf(o)>PP.busy[i].indexOf(b))):o.start>=b.start||o.p.setup))) continue;   // its sibling on this pump goes on: that one draws what follows
-        if(spOf) continue;
+        if(spOf||b.stand) continue;
         if(b.free==null && chainTail(list,i,b.p.fam,Math.max(runE,now),b.end==null)) continue;
         const wE=b.free!=null?b.free:runE+WASH; if(wE>runE) list.push({g, s:runE, e:wE, kind:'wash', txt:`washing → ${timeShort(wE)}`}); }
     });
