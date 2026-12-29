@@ -341,7 +341,8 @@ function siteGear(s,i){ const list=s.sp||[]; if(!list.length) return; const cx=s
   const booms=list.filter(x=>!x.startsWith('Spider')&&!x.endsWith('*')), rest=list.filter(x=>!x.startsWith('Spider')&&x.endsWith('*')), sl=list.filter(x=>x.startsWith('Spider')), slL=sl.filter(x=>!x.endsWith('*')), slI=sl.filter(x=>x.endsWith('*')), spiders=slL.length, live=slL.length, np=booms.length+live, all=np, px=j=>cx+(j-(all-1)/2)*Math.min(5.2,(SW-4)/all), PZ=31, seen=key=>boomSeen.includes(key), keys=[];
   for(let j=0;j<np;j++) statPump(k,px(j),PZ);
   if(SITES[i]){ SITES[i].spx=Array.from({length:Math.min(8,np)},(_,j)=>px(j)); SITES[i].spz=PZ; }   // where a mixer stands to unload into each stationary pump (the 'sdis' spots)
-  rest.forEach((n,j)=>{ const x=cx+SW/2-3.5-4.4*(j+DATA.pumps.filter(p=>p.spare&&p.es===s.es).length); statPump(k,x,66.5); label(()=>n.slice(0,-1)+' spare',x,4.6,66.5,'#b794f4','',id); });
+  const SPR=n=>[cx-SW/2+3.5+4.8*(n%2), 4+10*Math.floor(n/2)];   // the spare stationary pumps and spiders wait inside the pour's own square, back left (the info card opens on the right)
+  rest.forEach((n,j)=>{ const [x,zz]=SPR(j); statPump(k,x,zz); label(()=>n.slice(0,-1)+' spare',x,4.6,zz,'#b794f4','',id); });
   // every placing boom and every spider stands ON the element and has its own stationary pump. Kept tidy: two rows
   // along the back and front of the slab, every arm reaching straight in over it (never outside, never across a neighbour),
   // and the pipes run inside the concrete
@@ -363,8 +364,8 @@ function siteGear(s,i){ const list=s.sp||[]; if(!list.length) return; const cx=s
     const key=s.es+':S'+j; keys.push(key); feed(booms.length+j);
     boomArm(sg,sx,hub+.6,sz,inward(sz),1.7,y0+.4,!seen(key),false);
     label(()=>'Spider',sx,hub+2.6,sz,'#34d399','',id,sg); }
-  // the spare spiders stand outside, on the ground, next to the spare pumps — folded
-  slI.forEach((n,j)=>{ const x=cx+SW/2-3.5-4.4*(rest.length+j+DATA.pumps.filter(p=>p.spare&&p.es===s.es).length), zz=66.5, y0=.1, hub=y0+1.7;
+  // the spare spiders stand on the ground next to the spare stationary pumps — folded
+  slI.forEach((n,j)=>{ const [x,zz]=SPR(rest.length+j), y0=.1, hub=y0+1.7;
     for(const [p,q] of[[-1,-1],[1,-1],[-1,1],[1,1]]){ const kx=x+p*1.2, kz=zz+q*1.2; k.rod(M.yellow,[x,hub-.5,zz],[kx,hub-.2,kz],.13,8).rod(M.yellow,[kx,hub-.2,kz],[x+p*2.1,y0+.1,zz+q*2.1],.13,8).cyl(M.black,.34,.34,.14,x+p*2.1,y0+.1,zz+q*2.1,0,10); }
     k.cyl(M.tealD,.45,.55,1.4,x,hub-.2,zz,0,12); boomArm(g,x,hub+.6,zz,PI/2,1.7,y0+.4,false,true); label(()=>'Spider spare',x,hub+2.6,zz,'#b794f4','',id); });
   const G=k.build(); g.add(G); g.userData.id=id; scene.add(g); pickables.push(g);
