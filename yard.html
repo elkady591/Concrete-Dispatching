@@ -19,7 +19,7 @@
   .lb.big{font-size:14px;padding:6px 12px;border-radius:11px;text-align:center;line-height:1.35} .lb.big small{display:block;font-weight:500;font-size:11.5px;color:#b8c3dc}
   .card{position:fixed;right:14px;top:64px;width:250px;z-index:6;background:rgba(13,17,32,.93);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:14px 16px}
   .card[hidden]{display:none} .card h2{font-size:16px;margin:0 28px 8px 0} .card button{position:absolute;right:6px;top:6px;width:36px;height:36px;border:0;background:none;color:#aeb8d2;font-size:17px;cursor:pointer}
-  .row{display:flex;justify-content:space-between;gap:12px;border-top:1px solid rgba(255,255,255,.1);padding:5px 0;font-size:13px;color:#aeb8d2} .row b{color:#fff;text-align:right}
+  .row>span{white-space:nowrap} .row{display:flex;justify-content:space-between;gap:12px;border-top:1px solid rgba(255,255,255,.1);padding:5px 0;font-size:13px;color:#aeb8d2} .row b{color:#fff;text-align:right}
   .nav,.test{scrollbar-width:none} .nav::-webkit-scrollbar,.test::-webkit-scrollbar{display:none}
   .lb{transition:translate .3s} .still .lb{transition:none} .lb.trk::after{content:"";position:absolute;left:50%;top:100%;width:1.5px;height:var(--s,0);background:rgba(13,17,32,.55);pointer-events:none}
   .lb em{display:block;font-style:normal;font-weight:700;font-size:11.5px;color:#ffd37a}
@@ -375,7 +375,7 @@ function framed(id){ const f=FOCUS[id]; let b=null;
 DATA.sites.forEach(siteModel); DATA.sites.forEach(siteGear);
 /* ================= workshop + dispatch office ================= */
 { const k=S0,x=94,z=-42; plane(31,31,x,-34,.032,slabT,13); k.box(M.clad,28,.3,16,x,7.6,z).box(M.clad,28,7.5,.3,x,3.75,z-8).box(M.clad,.3,7.5,16,x-14,3.75,z).box(M.clad,.3,7.5,16,x+14,3.75,z).box(M.cladB,28.4,1,.35,x,7.2,z+8); for(let i=-1;i<=1;i++) k.box(M.steel,.4,7.4,.4,x+i*7.8+(i?-i*3.8:200),3.7,z+8); person(k,x-6,0,z+10,M.vestG,1); person(k,x+3,0,z+9,M.vest,2);
-  label(()=>`Workshop<small>${DATA.down.length} truck${DATA.down.length===1?"":"s"} · ${(q=>q+(q===1?" pump":" pumps"))(DATA.pumps.filter(p=>p.st==="down").length)}</small>`,x,10.5,z+8,'#ef5b5b','big','ws'); INFO.ws=()=>['Workshop',[...DATA.down.map(d=>['Truck '+d[0],d[1]]),...DATA.pumps.filter(p=>p.st==='down').map(p=>['Pump '+p.len,'Breakdown'])]]; FOCUS.ws=[[x,2,z+10],[x-14,10,z+36]];
+  label(()=>`Workshop<small>${DATA.down.length} truck${DATA.down.length===1?"":"s"} · ${(q=>q+(q===1?" pump":" pumps"))(DATA.pumps.filter(p=>p.st==="down").length)}</small>`,x,10.5,z+8,'#ef5b5b','big','ws'); INFO.ws=()=>['Workshop',[...DATA.down.map(d=>['Truck '+d[0],d[1]]),...DATA.pumps.filter(p=>p.st==='down').map(p=>['Pump '+(p.code||p.len),p.note||'Breakdown'])]]; FOCUS.ws=[[x,2,z+10],[x-14,10,z+36]];
   }
 scene.add(S0.build());
 

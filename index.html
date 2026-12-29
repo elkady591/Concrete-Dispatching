@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261229-000001">
+<meta name="app-build" content="20261229-000002">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -6072,7 +6072,7 @@ function yardData(){
   const loaded=(TRUCKS.loaded||[]).map(x=>{ const sm=smRow(x), g=sm?null:pourOf(x.es); let k;
     if(g) k=add(g); else { k=sm?"SM":up(x.es)||"?"; if(!sites.has(k)) sites.set(k,{elem:sm?"Start mix":x.es||"No ES",client:"",delivered:0,loads:[],sm:!!sm}); }
     return {truck:String(x.truck),plant:pc(x.plant),es:k,dep:x.dep,elapsed:x.elapsed,q:x.q,action:x.action,sm:!!sm}; });
-  let pumps=[]; try{ pumps=pumpPlan(Date.now()).state.map(s=>{ const g=s.next||s.pour; return {len:s.len, st:s.st, es:s.st==="on"&&g?add(g):"", setup:!!s.setup, noop:!!s.noop, until:typeof s.until==="number"&&s.until>Date.now()?timeShort(s.until):"", next:s.st!=="on"&&s.next?String(s.next.elem||""):"", note:typeof s.note==="string"?s.note:""}; }); }catch(e){}
+  let pumps=[]; try{ pumps=pumpPlan(Date.now()).state.map(s=>{ const g=s.next||s.pour; return {len:s.len, st:s.st, es:s.st==="on"&&g?add(g):"", setup:!!s.setup, noop:!!s.noop, until:typeof s.until==="number"&&s.until>Date.now()?timeShort(s.until):"", next:s.st!=="on"&&s.next?String(s.next.elem||""):"", note:typeof s.note==="string"?s.note:"", code:String(s.code||"")}; }); }catch(e){}   // code = the broken pump's own code (63-08), for the yard's Workshop
   // pumps written under "Spare Pumps" stand by at their pour: that many of the length are not opened
   for(const [es,g] of sites){ const p=sitePumps(g); if(!p||!p.s) continue;
     for(const x of siteItems(p.s)) if(siteKind(x)==="mob"){ const c=pumps.filter(q=>q.es===es&&q.len===+x&&!q.spare).pop(); if(c) c.spare=true; } }
