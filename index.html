@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261229-000007">
+<meta name="app-build" content="20261229-000008">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -6455,7 +6455,8 @@ function planPhotoRows(){
   const pumpsOf=g=>{ const a=g.trucks>0?PP.get(g):null; const lens=a&&a.got.length?a.got.map(i=>PUMPS[i]).concat(a.missing):pumpReq(g.pumps);
     // + the site's own working pumps, once marked ready on the Upcoming card ("63, Site: 56, S.P 3.7, Spider")
     // every pump of the request is written, sent / ready or not (user's choice) — the stationary and spiders too
-    const sp=sitePumps(g), si=sp?siteItems(sp.w).filter(x=>siteKind(x)!=='mob'):[];
+    const sp=sitePumps(g), si0=sp?siteItems(sp.w).concat(siteItems(sp.s)).filter(x=>siteKind(x)!=='mob'):[];   // working AND spare: they are all the pour's pumps (a spare chosen must not change the photo)
+    let nSp=0; const si=[]; for(const x of si0){ const m=siteKind(x)==='sp'&&String(x).match(/^(\d*)\s*spider/i); if(m) nSp+=(+m[1]||1); else if(!si.includes(x)) si.push(x); } if(nSp) si.push(nSp+' Spider'+(nSp>1?'s':''));
     // written like the sheet: "48-56-(3.7)-2 SPIDER" (the photo draws the commas as "-")
     return [pumpLabel(lens)].concat(si.map(x=>x.replace(/^S\.P[. ]\s*\(?([\d.]+)\)?$/,'($1)'))).filter(Boolean).join(', '); };
   const row=(g,started,finished,plants)=>({started,finished,sc:g.sc||'',client:g.client||'',code:g.elem||'',

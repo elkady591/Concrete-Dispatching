@@ -285,22 +285,25 @@ function plantModel(c,x){ const k=new Kit(), z=-44, V=c[0]==='V', A=V?M.cladB:M.
 PL.forEach((c,i)=>plantModel(c,plantX(i)));
 
 /* ================= sites: one per open pour ================= */
-const STAT_DZ=12, SITES=[], cap=s=>Math.floor((SWS[s]-6)/4.4), X0=-38, siteX=i=>X0+SWS.slice(0,i).reduce((a,b)=>a+b,0)+SWS[i]/2+(RW-SUM)/2;
-function siteModel(s,i){ const SW=SWS[i], cx=siteX(i), k=new Kit(), pct=s.required?Math.min(1,s.delivered/s.required):.3, prog=()=>s.delivered.toLocaleString()+(s.required?` / ${s.required.toLocaleString()} m³ · ${Math.round(Math.min(1,s.delivered/s.required)*100)}%`:' m³'), z=12, W=Math.min(26,SW*.5), id='site-'+s.es;
+const STAT_DZ=12, LEVEL=[], SITES=[], cap=s=>Math.floor((SWS[s]-6)/4.4), X0=-38, siteX=i=>X0+SWS.slice(0,i).reduce((a,b)=>a+b,0)+SWS[i]/2+(RW-SUM)/2;
+function siteModel(s,i){ let pk=null, conc=null; const SW=SWS[i], cx=siteX(i), k=new Kit(), pct=s.required?Math.min(1,s.delivered/s.required):.3, prog=()=>s.delivered.toLocaleString()+(s.required?` / ${s.required.toLocaleString()} m³ · ${Math.round(Math.min(1,s.delivered/s.required)*100)}%`:' m³'), z=12, W=Math.min(26,SW*.5), id='site-'+s.es;
   plane(SW-1.2,49,cx,21.5,.035,slabT,13); plane(SW-1.2,18,cx,66,.035,slabT,13); for(let q=0;q<=cap(i);q++) k.box(M.steel,.12,.01,10,cx+(q-cap(i)/2)*4.4,.05,66.5); if(i) for(let z2=-2;z2<44;z2+=3) k.box(M.alu,.05,1.5,.05,cx-SW/2,.75,z2).box(M.cladG,.02,1.2,2.95,cx-SW/2,.85,z2+1.5);
   if(s.sm){ s.r=6; s.top=1; SITES[i]={r:6,top:1,z,px:[0,-1,1,-2,2,-3,3,-4].map(j=>cx+j*4.4),pz:4}; label(()=>`Start mix<small>${(q=>q+(q===1?" truck":" trucks"))(DATA.loaded.filter(t=>t.es===s.es).length)}</small>`,cx,0,40,'#38bdf8','big',id); INFO[id]=()=>['Start mix',DATA.loaded.filter(t=>t.es===s.es).map(t=>['Truck '+t.truck,t.plant+' · '+t.q+' m³'])]; FOCUS[id]=[[cx,2,20],[cx-18,31,85]]; return; }
   if(/UJA/i.test(s.elem)){                                                    // reactor building: round containment wall
     const r=W*.46, h=8, ph=Math.max(.12,(h-.5)*pct), lvl=1+ph, ring=new THREE.Shape(); ring.absarc(0,0,r,0,PI*2); const ho=new THREE.Path(); ho.absarc(0,0,r-1.1,0,PI*2,true); ring.holes.push(ho);
-    k.cyl(M.conc,r+2,r+2,1,cx,.5,z,0,56).add(M.conc,new THREE.ExtrudeGeometry(ring,{depth:h,bevelEnabled:false,curveSegments:60}),[cx,1,z],[-H,0,0]).cyl(M.wet,r-1.1,r-1.1,ph,cx,1+ph/2,z,0,56);
+    k.cyl(M.conc,r+2,r+2,1,cx,.5,z,0,56).add(M.conc,new THREE.ExtrudeGeometry(ring,{depth:h,bevelEnabled:false,curveSegments:60}),[cx,1,z],[-H,0,0]);
     for(let a=0;a<PI*2;a+=PI/70) for(const q of[.25,.85]) k.cyl(M.rebar,.035,.035,2.6,cx+Math.cos(a)*(r-q),h+2.2,z+Math.sin(a)*(r-q),0,5); for(const y of[1.3,2]) k.add(M.rebar,new THREE.TorusGeometry(r-.25,.03,5,70),[cx,h+y,z],[H,0,0]);
     for(let a=0;a<PI*2;a+=PI/16){ k.rbox(M.yellow,.14,2.6,r*PI/16*.97,cx+Math.cos(a)*(r+.1),h-.2,z+Math.sin(a)*(r+.1),[0,-a,0],.02).box(M.wood,1.1,.08,r*PI/16*1.06,cx+Math.cos(a)*(r+.75),h-1.3,z+Math.sin(a)*(r+.75),[0,-a,0]).rod(M.steel,[cx+Math.cos(a)*(r+1.25),h-1.3,z+Math.sin(a)*(r+1.25)],[cx+Math.cos(a)*(r+1.25),h-.2,z+Math.sin(a)*(r+1.25)],.03); }
-    person(k,cx-2,lvl,z+1,M.vest,1); person(k,cx+1.5,lvl,z+2.6,M.vest,3); person(k,cx+.6,lvl,z-1.8,M.vestG,5); s.top=1+h; s.r=r;
+    pk=new Kit(); person(pk,cx-2,0,z+1,M.vest,1); person(pk,cx+1.5,0,z+2.6,M.vest,3); person(pk,cx+.6,0,z-1.8,M.vestG,5); s.top=1+h; s.r=r; conc={base:1,max:h-.5,mesh:new THREE.Mesh(new THREE.CylinderGeometry(r-1.1,r-1.1,1,56),M.wet)};
   } else {
     const D=15,w=W*.82,h=Math.max(.12,6.5*pct);   // short wall; the concrete inside rises by the share poured
-     k.box(M.conc,w+3,.7,D+3,cx,.35,z).box(M.conc,w,h,D,cx,.7+h/2,z).box(M.wet,w-.5,.06,D-.5,cx,.72+h,z);
+     k.box(M.conc,w+3,.7,D+3,cx,.35,z);
     for(let a=0;a<=12;a++) for(let b=0;b<=8;b++) if(a%12===0||b%8===0||(a%3===0&&b%4===0)) k.cyl(M.rebar,.04,.04,8.4-h,cx-w/2+.4+a*(w-.8)/12,.7+h+(8.4-h)/2,z-D/2+.4+b*(D-.8)/8,0,5);
     for(const s2 of[-1,1]){ for(let a=0;a<6;a++) k.rbox(M.yellow,w/6*.97,7,.14,cx-w/2+(a+.5)*w/6,4.2,z+s2*(D/2+.1),0,.02); for(let b=0;b<4;b++) k.rbox(M.yellow,.14,7,D/4*.97,cx+s2*(w/2+.1),4.2,z-D/2+(b+.5)*D/4,0,.02); k.box(M.wood,w+2,.08,1,cx,5.7,z+s2*(D/2+.75)); }
-    person(k,cx-1.5,.75+h,z+1,M.vest,1); person(k,cx+2.4,.75+h,z-1.2,M.vest,4); person(k,cx+.4,.75+h,z+3,M.vestG,2); s.top=.7+7; s.r=w/2; }
+    pk=new Kit(); person(pk,cx-1.5,.05,z+1,M.vest,1); person(pk,cx+2.4,.05,z-1.2,M.vest,4); person(pk,cx+.4,.05,z+3,M.vestG,2); s.top=.7+7; s.r=w/2; conc={base:.7,max:6.5,mesh:new THREE.Mesh(new THREE.BoxGeometry(w,1,D),M.conc),top:new THREE.Mesh(new THREE.BoxGeometry(w-.5,.06,D-.5),M.wet)}; }
+  /* the concrete inside rises with the share poured (the wall and the yellow forms stay); the people and the working spiders stand on it */
+  { const st=new THREE.Group(); st.add(pk.build()); scene.add(st); s.stand=st; conc.mesh.position.x=cx; conc.mesh.position.z=z; conc.mesh.castShadow=conc.mesh.receiveShadow=true; scene.add(conc.mesh); if(conc.top){ conc.top.position.set(cx,0,z); scene.add(conc.top); }
+    const setLvl=()=>{ const t=conc.base+Math.max(.12,conc.max*(s.required?Math.min(1,(s.delivered||0)/s.required):.3)), ph=t-conc.base; conc.mesh.scale.y=ph; conc.mesh.position.y=conc.base+ph/2; if(conc.top) conc.top.position.y=t+.02; st.position.y=t; try{ moved=true; }catch(e){} }; setLvl(); LEVEL.push(setLvl); }
   const g=k.build(); g.userData.id=id; scene.add(g); pickables.push(g);
   SITES[i]={r:s.r,top:s.top,z,px:[0,1,2,3,4,5,6,7].map(n=>cx+(n&1?1:-1)*(s.r+5.5+11*(n>>1))),pz:z+s.r*.25+6};
   label(()=>`${nm(s)}<small>${s.st==="wait"?s.required.toLocaleString()+" m³ · "+((s.sp||[]).length?"booms ready":"pumps setting up"):prog()+(s.rate?` · <b style="color:${!s.target?"#fff":Math.round(s.rate)>=Math.round(s.target)?"#34d399":"#ff6b6b"}">${Math.round(s.rate)} m³/h</b>`:"")}</small>`,cx,0,40,'#f5b52e','big',id);
@@ -335,7 +338,7 @@ let sanyY=null; function statPump(k,x,z){ sanyY=sanyY||new THREE.MeshStandardMat
   k.rod(M.steel,[x,.95,z-4.3],[x,.95,z-4.75],.14,10); }
 const pipeRun=(k,pts)=>{ for(let i=1;i<pts.length;i++){ k.rod(M.black,pts[i-1],pts[i],.14,8).rod(M.chrome,pts[i],[pts[i][0],pts[i][1]+.18,pts[i][2]],.22,10); } };
 function siteGear(s,i){ const list=s.sp||[]; if(!list.length) return; const cx=siteX(i), z=12, SW=SWS[i], W=Math.min(26,SW*.5), hw=/UJA/i.test(s.elem)?W*.46:W*.41, top=s.top||6, k=new Kit(), g=new THREE.Group(), id='site-'+s.es;
-  const booms=list.filter(x=>!x.startsWith('Spider')&&!x.endsWith('*')), rest=list.filter(x=>!x.startsWith('Spider')&&x.endsWith('*')), sl=list.filter(x=>x.startsWith('Spider')), spiders=sl.length, live=sl.filter(x=>!x.endsWith('*')).length, np=booms.length+live, all=np, px=j=>cx+(j-(all-1)/2)*Math.min(5.2,(SW-4)/all), PZ=31, seen=key=>boomSeen.includes(key), keys=[];
+  const booms=list.filter(x=>!x.startsWith('Spider')&&!x.endsWith('*')), rest=list.filter(x=>!x.startsWith('Spider')&&x.endsWith('*')), sl=list.filter(x=>x.startsWith('Spider')), slL=sl.filter(x=>!x.endsWith('*')), slI=sl.filter(x=>x.endsWith('*')), spiders=slL.length, live=slL.length, np=booms.length+live, all=np, px=j=>cx+(j-(all-1)/2)*Math.min(5.2,(SW-4)/all), PZ=31, seen=key=>boomSeen.includes(key), keys=[];
   for(let j=0;j<np;j++) statPump(k,px(j),PZ);
   if(SITES[i]){ SITES[i].spx=Array.from({length:Math.min(8,np)},(_,j)=>px(j)); SITES[i].spz=PZ; }   // where a mixer stands to unload into each stationary pump (the 'sdis' spots)
   rest.forEach((n,j)=>{ const x=cx+SW/2-3.5-4.4*(j+DATA.pumps.filter(p=>p.spare&&p.es===s.es).length); statPump(k,x,66.5); label(()=>n.slice(0,-1)+' spare',x,4.6,66.5,'#b794f4','',id); });
@@ -345,7 +348,7 @@ function siteGear(s,i){ const list=s.sp||[]; if(!list.length) return; const cx=s
   const N=booms.length+spiders, cols=N>3?Math.ceil(N/2):N, rows=N>3?2:1, ze=z+(/UJA/i.test(s.elem)?hw+.8:9.4);
   const at=u=>{ const r=rows>1?u%2:0, c=rows>1?u>>1:u; return [cx+(cols>1?(c/(cols-1)-.5)*Math.min(17,hw*1.6):0), z+(rows>1?(r?5:-5):-3.5)]; };
   const inward=uz=>uz>z?PI/2:-PI/2;
-  const fedUnits=[...booms.keys(),...sl.map((x,j)=>x.endsWith('*')?-1:booms.length+j).filter(u=>u>=0)].sort((a,b)=>at(a)[0]-at(b)[0]||at(a)[1]-at(b)[1]);
+  const fedUnits=[...booms.keys(),...slL.map((x,j)=>booms.length+j)].sort((a,b)=>at(a)[0]-at(b)[0]||at(a)[1]-at(b)[1]);
   const feed=u=>{ const p=fedUnits.indexOf(u), q=px(p), [ux,uz]=at(u); pipeRun(k,[[q,.5,PZ+3.5],[q+1.3,.45,PZ+3.5],[q+1.3,.45,ze+1+p*.3],[ux,.45,ze+1+p*.3],[ux,.45,uz],[ux,top+.3,uz]]); };
   booms.forEach((n,j)=>{ const [mx,mz]=at(j), mh=top+1.8;
     for(const [p,q] of[[-.35,-.35],[.35,-.35],[-.35,.35],[.35,.35]]) k.box(M.yellow,.12,mh,.12,mx+p,mh/2,mz+q); for(let y=0;y<mh-1;y+=1.2) k.rod(M.yellow,[mx-.35,y,mz+.35],[mx+.35,y+1.2,mz+.35],.045,4).rod(M.yellow,[mx+.35,y,mz-.35],[mx+.35,y+1.2,mz-.35],.045,4);
@@ -354,12 +357,16 @@ function siteGear(s,i){ const list=s.sp||[]; if(!list.length) return; const cx=s
     const key=s.es+':'+n; keys.push(key); const yaw=inward(mz), ca=Math.cos(yaw), sa=Math.sin(yaw); k.box(M.conc,1,.7,.9,mx-ca*1.3,mh+.55,mz+sa*1.3,[0,yaw,0]);
     boomArm(g,mx,mh+.5,mz,yaw,2.3,top+.5,!seen(key));
     label(()=>n,mx,mh+3.4,mz,'#34d399','',id); });
- for(let j=0;j<spiders;j++){ const [sx,sz]=at(booms.length+j), y0=top+.1, hub=y0+1.7, idle=sl[j].endsWith('*');
-    for(const [p,q] of[[-1,-1],[1,-1],[-1,1],[1,1]]){ const kx=sx+p*1.2, kz=sz+q*1.2; k.rod(M.yellow,[sx,hub-.5,sz],[kx,hub-.2,kz],.13,8).rod(M.yellow,[kx,hub-.2,kz],[sx+p*2.1,y0+.1,sz+q*2.1],.13,8).cyl(M.black,.34,.34,.14,sx+p*2.1,y0+.1,sz+q*2.1,0,10); }
-    k.cyl(M.tealD,.45,.55,1.4,sx,hub-.2,sz,0,12);
-    const key=s.es+':S'+j; keys.push(key); if(!idle) feed(booms.length+j);
-    boomArm(g,sx,hub+.6,sz,inward(sz),1.7,y0+.4,!idle&&!seen(key),idle);
-    label(()=>idle?'Spider spare':'Spider',sx,hub+2.6,sz,idle?'#b794f4':'#34d399','',id); }
+ for(let j=0;j<spiders;j++){ const [sx,sz]=at(booms.length+j), y0=.1, hub=y0+1.7, sk=new Kit(), sg=new THREE.Group();   // a working spider stands ON the concrete and rises with it (the group is moved by the level)
+    for(const [p,q] of[[-1,-1],[1,-1],[-1,1],[1,1]]){ const kx=sx+p*1.2, kz=sz+q*1.2; sk.rod(M.yellow,[sx,hub-.5,sz],[kx,hub-.2,kz],.13,8).rod(M.yellow,[kx,hub-.2,kz],[sx+p*2.1,y0+.1,sz+q*2.1],.13,8).cyl(M.black,.34,.34,.14,sx+p*2.1,y0+.1,sz+q*2.1,0,10); }
+    sk.cyl(M.tealD,.45,.55,1.4,sx,hub-.2,sz,0,12); sg.add(sk.build()); (s.stand||g).add(sg);
+    const key=s.es+':S'+j; keys.push(key); feed(booms.length+j);
+    boomArm(sg,sx,hub+.6,sz,inward(sz),1.7,y0+.4,!seen(key),false);
+    label(()=>'Spider',sx,hub+2.6,sz,'#34d399','',id,sg); }
+  // the spare spiders stand outside, on the ground, next to the spare pumps — folded
+  slI.forEach((n,j)=>{ const x=cx+SW/2-3.5-4.4*(rest.length+j+DATA.pumps.filter(p=>p.spare&&p.es===s.es).length), zz=66.5, y0=.1, hub=y0+1.7;
+    for(const [p,q] of[[-1,-1],[1,-1],[-1,1],[1,1]]){ const kx=x+p*1.2, kz=zz+q*1.2; k.rod(M.yellow,[x,hub-.5,zz],[kx,hub-.2,kz],.13,8).rod(M.yellow,[kx,hub-.2,kz],[x+p*2.1,y0+.1,zz+q*2.1],.13,8).cyl(M.black,.34,.34,.14,x+p*2.1,y0+.1,zz+q*2.1,0,10); }
+    k.cyl(M.tealD,.45,.55,1.4,x,hub-.2,zz,0,12); boomArm(g,x,hub+.6,zz,PI/2,1.7,y0+.4,false,true); label(()=>'Spider spare',x,hub+2.6,zz,'#b794f4','',id); });
   const G=k.build(); g.add(G); g.userData.id=id; scene.add(g); pickables.push(g);
   boomSeen=[...new Set([...boomSeen,...keys])].slice(-60); try{ localStorage.setItem('yard:booms',JSON.stringify(boomSeen)); }catch(e){} }
 /* a tap on a place shows ALL of it, on any screen: back away along its own viewing angle until its box fits */
@@ -608,7 +615,7 @@ ctl.domElement.addEventListener('pointerdown',()=>fly=null); document.getElement
   onFeed=d=>{ const k=JSON.stringify({...d,at:0}); DATA.at=d.at; d.pumps=keepPumps(DATA.pumps,d.pumps);
     if(siteKey(d)!==siteKey(DATA)||fleetKey(d)!==fleetKey(DATA)){ if(!odd++) since=Date.now(); if(odd>1&&(calm()||Date.now()-since>45000)){ try{ sessionStorage.setItem('yardcam',JSON.stringify([ctl.target.toArray(),cam.position.toArray()])); if(filled) sessionStorage.setItem('yardfull','1'); }catch(e){} location.reload(); return; } } else odd=0;
     if(k===last){ bar(); return; } last=k; const by=new Map(d.sites.map(s=>[s.es,s])); DATA.sites.forEach(s=>{ const q=by.get(s.es); if(q) Object.assign(s,q); });
-    for(const f of['up','tot','prod','jobs','loaded','empty','down','hold']) DATA[f]=d[f]; if(d.pumps.length===NP) d.pumps.forEach((p,i)=>{ Object.assign(DATA.pumps[i],{until:'',next:'',note:'',setup:false,noop:false,spare:false},p); }); sync(); savePumps(DATA.pumps); };
+    LEVEL.forEach(f=>f()); for(const f of['up','tot','prod','jobs','loaded','empty','down','hold']) DATA[f]=d[f]; if(d.pumps.length===NP) d.pumps.forEach((p,i)=>{ Object.assign(DATA.pumps[i],{until:'',next:'',note:'',setup:false,noop:false,spare:false},p); }); sync(); savePumps(DATA.pumps); };
   ready=true; window.__feed=onFeed; tell('ready'); }
 </script>
 </body>
