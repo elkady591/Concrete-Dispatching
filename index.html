@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261229-000005">
+<meta name="app-build" content="20261229-000006">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -2501,7 +2501,8 @@ function plantKey(g){ return 'p'+(g.esId||g.key); }
 function siteKey(g){ return 'Y'+(g.esId||g.key); }
 function sitePumps(g){ let v=null; try{ v=JSON.parse(PUMPNOTE[siteKey(g)]||'null'); }catch(e){} v=v||{};
   const w=String(v.w||'').trim()||(isSiteP(g.pumps)?String(g.pumps).trim():''), s=String(v.s||'').trim();
-  return (w||s)?{w,s,r:v.r||{}}:null; }   // r = {item: 1} the stationary / spider pumps marked ready
+  const r=Object.assign({},v.r||{}); for(const k of Object.keys(r)) for(const n of siteItems(k)) if(!(n in r)) r[n]=r[k];   // a ready mark written under an older spelling ("2(Spider)") still counts
+  return (w||s)?{w,s,r}:null; }   // r = {item: 1} the stationary / spider pumps marked ready
 // mob = a mobile pump of OURS (a length we have: 48, 56, 59, 63) · st = stationary "S.P 3.7" · sp = spider
 const siteKind=x=>/^\d{2}$/.test(x)&&PUMPS.includes(+x)?'mob':/^S\.P[. ]/.test(x)?'st':/spider/i.test(x)?'sp':'oth';
 // ALL the pumps of a request for a card line, written like the sheet: "(63)³-(4.1)-(4.3)-2 SPIDER" (ours + stationary + spiders)
@@ -6061,7 +6062,8 @@ function yardData(){
   const add=g=>{ const k=keyOf(g); if(!sites.has(k)) sites.set(k,g); return k; };
   (VD.open||[]).filter(g=>!pourDone(g)).forEach(add);
   // the site's own stationary pumps (placing booms) and spiders marked ready on a request: ["4.7","4.4","Spider","Spider"]
-  const gear=g=>{ const p=sitePumps(g), out=[]; if(p) for(const [txt,m] of [[p.w,""],[p.s,"*"]]) for(const x of siteItems(txt)) if(p.r[x]){ const k=siteKind(x); if(k==="st") out.push(x.replace(/^S\.P[. ]\s*\(?([\d.]+)\)?$/,"$1")+m); else if(k==="sp") for(let i=+((x.match(/^\d+/)||[1])[0]);i>0;i--) out.push("Spider"+m); } return out; };   // * = written under Spare Pumps
+  const gear=g=>{ const p=sitePumps(g), out=[], started=(VD.open||[]).includes(g)&&!pourDone(g);   // once its pour has started all its pumps stand on site, ready mark or not
+    if(p) for(const [txt,m] of [[p.w,""],[p.s,"*"]]) for(const x of siteItems(txt)) if(p.r[x]||started){ const k=siteKind(x); if(k==="st") out.push(x.replace(/^S\.P[. ]\s*\(?([\d.]+)\)?$/,"$1")+m); else if(k==="sp") for(let i=+((x.match(/^\d+/)||[1])[0]);i>0;i--) out.push("Spider"+m); } return out; };   // * = written under Spare Pumps
   (VD.upcoming||[]).filter(g=>gear(g).length).forEach(add);
   // the pour of a loaded truck: its ES (or its code) — the one still going, else the last one loaded
   const pourOf=es=>{ const e=up(es); if(!e) return null; const c=(VD.summary||[]).filter(g=>up(g.esId)===e||up(g.elem)===e||up(g.base)===e);
