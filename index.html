@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Concrete Dispatching</title>
 <!-- Bumped on every build; the app compares it against the live copy and self-updates (see checkForUpdate) -->
-<meta name="app-build" content="20261229-000002">
+<meta name="app-build" content="20261229-000003">
 <!-- PWA / mobile: add to home screen as an app -->
 <meta name="theme-color" content="#0d1120">
 <link rel="manifest" href="manifest.webmanifest">
@@ -2511,7 +2511,7 @@ function allPumpsLabel(g,need){ const sp=sitePumps(g), si=sp?siteItems(sp.w).fil
 // (the number in brackets / after S.P = the stationary pump's number: 3.7, 3.8, 4.7 …)
 const siteItems=t=>String(t||'').split(/\s*[&,+]\s*|\s+and\s+|(?<=[\d)])\s*-\s*(?=[\d(A-Za-z])/i)
   .map(x=>x.replace(/\bpumps?\b/ig,'').replace(/(\d)(spider)/i,'$1 $2').replace(/\s+/g,' ').trim())
-  .map(x=>x.replace(/^(\d+)\s*[x×]\s*(spiders?)$/i,'$1 $2').replace(/^(spiders?)\s*(?:[x×]\s*(\d+)|\(\s*(\d+)\s*\))$/i,(m,w,n1,n2)=>(n1||n2)+' '+w))   // "Spider x2" / "2x Spider" / "Spider (2)" = "2 Spider" (one chip per kind, one tap moves one)
+  .map(x=>x.replace(/^(\d*)\s*\(\s*(spiders?)\s*\)$/i,(m,n,w)=>(n?n+' ':'')+w).replace(/^(\d+)\s*[x×]\s*(spiders?)$/i,'$1 $2').replace(/^(spiders?)\s*(?:[x×]\s*(\d+)|\(\s*(\d+)\s*\))$/i,(m,w,n1,n2)=>(n1||n2)+' '+w))   // "Spider x2" / "2x Spider" / "Spider (2)" = "2 Spider" (one chip per kind, one tap moves one)
   .map(x=>{ const m=x.match(/^\(?\s*(?:s\.?\s*p\.?\s*)?(\d+\.\d+)\s*\)?$/i); return m?'S.P '+m[1]:x; }).filter(Boolean);
 // "Set spare" on a request's card: while it is on, tapping a site pump moves it between working and spare.
 // Of "2 SPIDERS" one spider moves at a time. At least one stays working.
